@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fair Knight (Genesis) build: assembles src/*.s with GNU as (m68k), places each patch site at its address
 with a generated linker script, checks every overwritten original block byte-for-byte, expands the ROM to
-1 MiB, fixes the header ROM-end field and checksum. usage: build.py CLEAN_ROM OUT_ROM"""
+1 MiB, fixes the header ROM-end field and checksum. usage: build.py CLEAN_ROM OUT_ROM [--sym]   (--sym also writes OUT.sym, the symbol map)"""
 import sys, os, subprocess, hashlib, struct, re, tempfile
 HERE=os.path.dirname(os.path.abspath(__file__))
 CLEAN_MD5='c61ff4bcdf10813c74f36ab57e29f646'
@@ -52,7 +52,8 @@ def main(src,out):
     d[0x18E:0x190]=struct.pack('>H',s)
     open(out,'wb').write(d)
     # symbol map for tests/docs
-    nm=subprocess.run(['m68k-linux-gnu-nm',elf],capture_output=True,text=True).stdout
-    open(os.path.splitext(out)[0]+'.sym','w').write(nm)
+    if '--sym' in sys.argv:
+        nm=subprocess.run(['m68k-linux-gnu-nm',elf],capture_output=True,text=True).stdout
+        open(os.path.splitext(out)[0]+'.sym','w').write(nm)
     print(out,hashlib.md5(d).hexdigest(),'fk code bytes',len(fk))
 if __name__=='__main__': main(sys.argv[1],sys.argv[2])

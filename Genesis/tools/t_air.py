@@ -1,13 +1,13 @@
 """AIR CONTROL checks from st_play.bin (stage 1 start). usage: t_air.py FK_ROM [grid.png]
 Scenarios run with FK_SET=$00 (FULL) and $08 (OFF) and on the clean ROM."""
 import sys, os
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lr import Core; from util import grid
-G=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); ST=open(os.path.join(G,'st_play.bin'),'rb').read()
+G=os.path.dirname(os.path.abspath(__file__)); ST=open(os.path.join(G,'st_play.bin'),'rb').read()
 def run(rom, fk, script, n):
     c=Core(rom); c.load(ST); xs=[]; ys=[]
     for f in range(n):
-        if fk is not None: c.poke(0xFF5A00,fk)
+        if fk is not None: c.poke(0xFF5A00,fk); c.poke(0xFF5A02,0xFF)   # JUMP HEIGHT ORIGINAL here: these taps test air control only
         c.run(1,script(f)); r=c.ram()
         xs.append(int(r[0xB200])*256+int(r[0xB201])); ys.append(int(r[0xB204])*256+int(r[0xB205]))
     return xs,ys,c

@@ -8,6 +8,37 @@ special attack), and thanks Zarby89. All of Enhanced Arthur's features are their
 below and a front end that turns the fair setup on by default.
 Source and tooling: the combined Fair Knight repo (`SNES/`). The repo ships only Fair Knight's own code and patches, never Enhanced Arthur's files.
 
+## v0.3 — air control, jump height, ladder safety (single edition)
+
+**One edition from v0.3:** Classic is dropped (chest hints are on in KNIGHT and LEGEND). The Classic text below is kept as history. v0.2 saves are **not migrated**: the three new options just take whatever bits the old save held (all 0 = AIR FULL, JUMP VARIABLE, LADDER SAFETY ON); pick a preset on the page to reset them.
+
+### Plain-language overview
+- **JUMP HEIGHT (VARIABLE / ORIGINAL):** with VARIABLE, let go of the jump button early and Arthur makes a shorter hop, like in a modern platformer. Hold it and you get the normal full jump. A quick tap gives about half a jump. A tapped second (air) jump is shortened too.
+- **AIR CONTROL (FULL / OFF):** FULL lets you steer left and right while in the air (the same steering Enhanced Arthur's ENHANCED setting had, now a separate option). OFF is the original: once you jump, the direction is fixed.
+- **LADDER SAFETY (ON / OFF):** after you climb off the top of a ladder you get about 0.7 seconds of protection, so an enemy waiting at the top can't hit you the instant you stand up.
+- **Options page:** now 10 rows (PRESET, KNOCKBACK, AIR CONTROL, JUMP HEIGHT, LADDER SAFETY, CHEST HINTS, ENHANCED, BETTER ARMOR, WEAPON, EXIT), single spaced. ENHANCED now only means "ledge jump and throw cancel".
+- **Presets:** KNIGHT = all help on; LEGEND = like KNIGHT but original hits and no ladder safety; ORIGINAL = everything off, plays like the original game.
+- **Leaderboard:** any Fair Knight help (no knockback, variable jump, ladder safety, or air control without ENHANCED) files the run under OTHER. ORIGINAL stays CLEAN; ENHANCED with AIR FULL stays on the ENHANCED board.
+
+### Engineer level
+- The three new features are small hooks (a few instructions each) placed where the game already runs the code: the jump loop (gravity and steering) and the "stand up at the top of the ladder" routine. They read a settings byte stored in the save RAM (one bit per option, bit set = original behaviour, so the original game is the all-ones value).
+- Variable jump works like analog "jump cut" in a platformer: the game never looks at the jump button after take-off, so each frame while Arthur is rising and the button is up, the upward speed is clamped to 1.5 px/frame. The cut only applies after the first ~4 frames of the jump (so a tap still gives a minimum hop) and only while he is rising faster than that.
+- Air control re-uses the game's own steering routine; the hook just decides whether to call it (FULL) or skip it (OFF) instead of asking the ENHANCED setting.
+- Ladder safety writes the same "mercy" countdown the game uses after a hit (42 frames instead of 125), and the game's own code flashes Arthur and clears it.
+- The options rows are now table driven (row kind + mask), so rows can be added without new code paths.
+- **Tested (headless snes9x, libretro):** ORIGINAL preset == unpatched base for 168 jump scripts (Arthur's object RAM every frame) and for a 4000-frame run; jump heights match the audit; steering cases match the base's ENHANCED/original behaviour; ladder protection measured at 42 frames, OFF identical to the base; all board types.
+- **Known limits:** AIR FULL with ENHANCED off does not steer after walking off a ledge (that entry is ENHANCED-only, `01:D9CB`); transformed/cursed Arthur jump loops are unchanged; walls, ceilings, bosses and later stages were not tested except as part of the 4000-frame stage 1 run; first-hit timing at a ladder top with a real enemy was not measured; not tested on real hardware or other emulators. The ORIGINAL run differs from the base in 6 of 4000 picture frames (background scroll one frame off; Arthur's object RAM identical) because the hook costs a few CPU cycles per airborne frame.
+
+### Deep technical
+- Sites (all checked against the base bytes by `tools/build.py`): `01:CFEC` `20 6A D9` (JSR `$D96A`, ENHANCED steering + gravity) → `JSR T_air`; `01:D08D` `20 74 D0` (JSR `$D074`, ladder stand-up) → `JSR T_lad`; trampolines at `01:FE80` (19 bytes, rest of the 64-byte area stays `$FF`): `T_air: JSL fk_air / BNE s / JMP $DE6F / s: JMP $D96F`, `T_lad: JSL fk_lad / JMP $D074`. `$D96F` is the base's steering body, just after its ENHANCED test.
+- `fk_air` (bank `$38`, DP = Arthur): `$1FB9` (attract demo) ≠ 0 → returns the base's ENHANCED byte `$1FF3` (steer iff set). Else, if FK_SET bit 2 (S_JUMPO) = 0, `$1B` (vy high byte) < 0 (rising), `$02C0` (jump held) = 0 and `JCAP < -vy ≤ JMIN` (`JMIN1 = 786-4*32 = 658` first jump; `JMIN2 = 942-4*36 = 798` when `$14BC` ≠ 0) then `vy = -$0180` (`$19-$1A`). `JV_SECOND` (fk.inc) = 0 skips the cut for the second jump. Returns Z clear iff FK_SET bit 1 (S_AIROFF) = 0 (steer).
+- `fk_lad`: if S_LADO = 0, `$0E` ≥ 0 (not dead) and `$2E` < `LADT` (42): `$2E = 42`, `$08 |= $90`, `$0276 |= 2`. The base countdown (`01:D18B`) clears them. `$D074` is also called at `01:D31B` (stepping down onto a ladder), not hooked.
+- FK_SET (`$70:1F02`): bit0 KNOCKBACK ON(original), bit1 AIR OFF, bit2 JUMP ORIGINAL, bit3 LADDER OFF. Presets (`pre_tab`, last byte): KNIGHT `$00`, LEGEND `$09`, ORIGINAL `$0F`. Signature stays `FK` (no migration).
+- `fk_cls` (`0C:F291`): `help = (FK_SET ^ $0F) & (S_KNOCK|S_JUMPO|S_LADO) ≠ 0` or (S_AIROFF = 0 and mask bit 3 = 0); help ORs `$80` into the mask, then the base's classifier (0 → 0, 8 → 2, `& $9E` → 3, else 1).
+- Page: `NROWS` 10, rows 5-14 (single spaced), description rows 17-18, help rows 23-24; `rowkind`/`rowarg` tables drive `change` and `row_v`; `mkdata.py` generates the text/tables.
+- Build: `tools/build.py` (ROM `003a35dd041653b51903ee71a05511ab`), `tools/package.py`. Hooks-only build (no page) = `2916e8f2…`, the audit prototype.
+- Dead end avoided: no "armed" flag needed for the variable jump (the hit hop has its own loop, and the jump loop is only entered while falling via `01:D9E8`).
+
 ## v0.2 — leaderboard knows about knockback
 
 ### Plain-language overview

@@ -10,13 +10,12 @@ FKB      = $20          ; Fair Knight code/data bank (banks $13-$3C are empty in
 ; ---- WRAM (bank 1 of $D000-$DFFF; the game never switches SVBK and never touches $D7D2-$DFFF)
 FK_SIG   = $DF00        ; 'F','K' once initialised (WRAM is random at power-on, not cleared)
 FK_SET   = $DF02        ; settings, 1 = original behaviour (power-on 0 = KNIGHT)
-FK_SET2  = $DF03        ; more settings (secrets, later)
+FK_SET2  = $DF03        ; more settings (sparkles, jump height, quick stand, camera)
 FK_PRE   = $DF04        ; preset: 0 KNIGHT, 1 LEGEND, 2 ORIGINAL; bit7 = CUSTOM
 FK_A     = $DF05        ; trampoline scratch
 FK_BANK  = $DF06        ; caller's ROM bank (trampoline)
 FK_CUR   = $DF07        ; page cursor row
 FK_PAD   = $DF08        ; previous joypad (edge detect)
-FK_T     = $DF09        ; scratch (2 bytes)
 FK_STG   = $DF0B        ; stage index the found list belongs to ($FF = none)
 FK_FC    = $DF0C        ; frame counter (sparkle twinkle)
 FK_CAMT  = $DF0D        ; v0.10 camera: current target screen X for Arthur
@@ -36,7 +35,9 @@ S_AIR    = $10          ; air control OFF (original fixed arc)
 S_SECR   = $20          ; secret markers OFF
 S_ENDG   = $40          ; endgame aid OFF
 S_SPAWN  = $80          ; fair spawns OFF
-; FK_SET2 bits (1 = original): bits 1-0 = SECRETS (0 SPARKLES, 1 MAP, 3 OFF)
+; FK_SET2 bits (1 = original)
+S2_JUMP  = $01          ; v0.12 JUMP HEIGHT ORIGINAL (0 = VARIABLE: letting go of A on the way up cuts the jump)
+S2_SPK   = $02          ; v0.12 SPARKLES OFF (0 = ON; was bits 1-0 SECRETS)
 S2_QS    = $04          ; v0.10 quick stand OFF (crouch held while Left/Right held)
 CAM_R    = 54           ; AHEAD target screen X facing right / left
 CAM_L    = 80           ; v0.11: walking left eases back to the original centre
@@ -254,7 +255,7 @@ h_boss: push de
         ld hl, $74D2            ; (replaced) boss template
         ret
 ; ---- title: after a game over the cursor starts on CONTINUE (continues are already unlimited)
-h_tcur: ld a, [$C0A4]           ; v0.8: in every preset, ORIGINAL included (design decision)           ; CONTINUE row shown (set by the first game over)
+h_tcur: ld a, [$C0A4]           ; v0.8: in every preset, ORIGINAL included (maintainer)           ; CONTINUE row shown (set by the first game over)
         or a
         jr z, @z
         ld a, $03
@@ -299,18 +300,12 @@ h_tkill:ld a, [FK_SET]
         ld [$C0C2], a
         ret
 ; ---- secrets (v0.9)
-.if !CLASSIC
 T_spk:  call $389A              ; (replaced) gameplay frame, before the OAM build at $2DF0
         call PRE
         call h_spk
         jp POST
-.endif
 T_sfnd: call PRE                ; bank 1: hidden-item trigger touched
         call h_sfnd
-        jp POST
-T_rdy:  call PRINT              ; (replaced) READY text, bank $3E
-        call PRE
-        call h_rdy
         jp POST
 B0END:
 
@@ -330,6 +325,36 @@ h_qs:   ld a, [FK_SET2]
 T_cam:  call PRE                ; camera follow ($38F1): d = Arthur's screen X -> scroll request
         call h_cam
         jp POST
+; v0.12 JUMP HEIGHT. Hook 0:$31E7 (jump state 3, every frame, replaces ldh a,[$FFA9] / inc a).
+; The jump is a symmetric 40-entry velocity table at $3232 indexed by $FFA9 (0-16 rise, 17-22 zero,
+; 23-39 fall; entry 39-k is entry k negated). VARIABLE: A released while rising (index 5-16) ->
+; next index 39-i, which replays the last rising step backwards, so Arthur falls back along the
+; same arc. Out: a = next index (the caller compares it with $28).
+h_jv:   push bc
+        ldh a, [$FFA9]
+        ld b, a
+        ldh a, [$FFA5]
+        cp $03                  ; jump state only
+        jr nz, @n
+        ld a, [FK_SET2]
+        and S2_JUMP
+        jr nz, @n               ; ORIGINAL
+        ld a, b
+        cp $11
+        jr nc, @n               ; past the rise
+        cp $05
+        jr c, @n                ; minimum hop: first 5 steps always happen
+        ld a, [PAD]
+        rrca
+        jr c, @n                ; A still held
+        ld a, $27
+        sub b
+        pop bc
+        ret
+@n:     ld a, b
+        pop bc
+        inc a
+        ret
 B0LOW:
 
 ; ---- hook sites --------------------------------------------------------------------
@@ -376,15 +401,11 @@ B0LOW:
 .org 1:$74A3                    ; stage 6 boss killed: ld a,c / ld [$C0C2],a (1 = replay stage 6)
         call h_tkill
         nop
-.if !CLASSIC                    ; Classic edition: no sparkle markers, so this site stays original
 .org 0:$05A6                    ; gameplay loop: call $389A (before the OAM build)
         call T_spk
-.endif
 .org 1:$7997                    ; hidden-item trigger touched: ldh a,[$FF8B] / or $02
         call T_sfnd
         nop
-.org $3E:$4596                  ; READY screen: call PRINT ("READY")
-        call T_rdy
 .org 0:$3375                    ; armor-loss hit: ld a,$78 / ld [$CAFC],a (mercy frames)
         call T_mer
         nop
@@ -393,6 +414,8 @@ B0LOW:
         call h_qs
         nop
         nop
+.org 0:$31E7                    ; v0.12 jump state: ldh a,[$FFA9] / inc a  (next table index)
+        call h_jv
 .org 0:$38F1                    ; camera follow: ld a,d / sub $50 / ld d,a
         call T_cam
         nop
@@ -533,7 +556,7 @@ h_cam:  push hl
 ; =====================================================================================
 ; Fair Knight options page
 ; =====================================================================================
-NROWS    = 12                   ; PRESET ... SECRETS, QUICKSTAND, CAMERA, EXIT
+NROWS    = 13                   ; PRESET ... SPARKLES, QUICKSTAND, CAMERA, JUMP HT, EXIT
 ROW0     = 2                    ; first list row on screen (v0.10: was 3, title moved to row 0)
 COLV     = 12                   ; value column
 A_LBL    = $08                  ; text attributes (same as the game's menu: cyan / yellow)
@@ -703,8 +726,6 @@ change: ld b, a
         inc hl
         ld b, [hl]              ; mask
         ld a, b
-        cp $FE
-        jr z, @sec
         cp $F0
         jr c, @s0
         and $0F                 ; $Fx: FK_SET2 bit
@@ -719,38 +740,6 @@ change: ld b, a
 @cu:
         ld a, [FK_PRE]
         or $80                  ; CUSTOM
-        ld [FK_PRE], a
-        ret
-
-@sec:   ld a, [FK_SET2]         ; SECRETS: SPARKLES 0 -> MAP 1 -> OFF 3 (Left reverses)
-        and $03
-.if CLASSIC                     ; Classic: MAP 0 <-> OFF 3 (value 1 never set; shown as MAP)
-        cp $03
-        ld a, $03
-        jr nz, @sw
-        xor a
-        jr @sw
-.endif
-        bit 5, e
-        jr nz, @sl
-        inc a
-        cp $02
-        jr nz, @s1
-        inc a
-@s1:    and $03
-        jr @sw
-@sl:    dec a
-        cp $02
-        jr nz, @s3
-        dec a
-@s3:    and $03
-@sw:    ld b, a
-        ld a, [FK_SET2]
-        and $FC
-        or b
-        ld [FK_SET2], a
-        ld a, [FK_PRE]
-        or $80
         ld [FK_PRE], a
         ret
 
@@ -795,8 +784,6 @@ values: ld c, $00
         inc hl
         inc hl
         ld a, [hl+]             ; mask
-        cp $FE                  ; SECRETS row: 3 values from FK_SET2 bits 1-0
-        jr z, @sec
         ld b, a
         cp $F0                  ; $Fx: FK_SET2 bit x (EXIT $FF shows blanks either way)
         ld a, [FK_SET]
@@ -813,19 +800,6 @@ values: ld c, $00
         ld h, [hl]
         ld l, a
         jr @pr
-@sec:   ld a, [FK_SET2]
-        and $03
-        cp $03
-        jr nz, @s2
-        dec a
-@s2:    add a, a
-        add a, a
-        add a, a
-        ld hl, s_sec
-        add a, l
-        ld l, a
-        jr nc, @pr
-        inc h
 @pr:    ld d, COLV
         ld b, A_VAL
         ld c, 8
@@ -837,7 +811,7 @@ values: ld c, $00
         jr nz, @v
         ret
 
-; two description lines for the current row (rows 14-15)
+; two description lines for the current row (rows 15-16)
 desc:   ld a, [FK_CUR]
         ld c, a
         call rowptr
@@ -848,7 +822,7 @@ desc:   ld a, [FK_CUR]
         ld l, a
         push hl
         ld d, $00
-        ld e, $0E
+        ld e, $0F
         ld b, A_LBL
         ld c, 20
         call PRINT
@@ -856,12 +830,12 @@ desc:   ld a, [FK_CUR]
         ld de, 20
         add hl, de
         ld d, $00
-        ld e, $0F
+        ld e, $10
         ld b, A_LBL
         ld c, 20
         jp PRINT
 
-curtab: .db $05, $1E, $05, $26, $05, $2E, $05, $36, $05, $3E, $05, $46, $05, $4E, $05, $56, $05, $5E, $05, $66, $05, $6E, $05, $76
+curtab: .db $05, $1E, $05, $26, $05, $2E, $05, $36, $05, $3E, $05, $46, $05, $4E, $05, $56, $05, $5E, $05, $66, $05, $6E, $05, $76, $05, $7E
 
 rows:   .dw l_pre
         .db $00
@@ -895,10 +869,10 @@ rows:   .dw l_pre
         .db S_SPAWN
         .dw v_on, v_off
         .dw d_spawn
-        .dw l_sec
-        .db $FE
-        .dw s_sec, s_sec
-        .dw d_sec
+        .dw l_spk
+        .db $F0 | S2_SPK
+        .dw v_on, v_off
+        .dw d_spk
         .dw l_qs
         .db $F0 | S2_QS          ; $Fx = FK_SET2 bit (x)
         .dw v_on, v_off
@@ -907,13 +881,18 @@ rows:   .dw l_pre
         .db $F0 | S2_CAM
         .dw v_ahead, v_center
         .dw d_cam
+        .dw l_jump
+        .db $F0 | S2_JUMP
+        .dw v_var, v_orig
+        .dw d_jump
         .dw l_exit
         .db $FF
         .dw v_none, v_none
         .dw d_exit
 
 pre_set:  .db $00, $6B, $FF     ; KNIGHT, LEGEND, ORIGINAL
-pre_set2: .db $00, $03, $0F     ; v0.10: ORIGINAL also sets S2_QS, S2_CAM
+pre_set2: .db $00, $02, $0F     ; v0.12: LEGEND = SPARKLES OFF; ORIGINAL = SPARKLES OFF, JUMP ORIGINAL, S2_QS, S2_CAM
+                                ; (JUMP HEIGHT = VARIABLE in KNIGHT and LEGEND, the maintainer 2026-12-21)
 
 s_fk:    .db "FAIR KNIGHT"
 s_title: .db "FAIR KNIGHT"
@@ -928,15 +907,11 @@ l_air:   .db "AIR CTRL  "
 l_lad:   .db "LADDER TOP"
 l_endg:  .db "BOSS CROSS"
 l_spawn: .db "FAIR SPAWN"
-l_sec:   .db "SECRETS   "
+l_spk:   .db "SPARKLES  "
 l_qs:    .db "QUICKSTAND"
 l_cam:   .db "CAMERA    "
+l_jump:  .db "JUMP HT   "
 l_exit:  .db "EXIT      "
-.if CLASSIC
-s_sec:   .db "MAP     MAP     OFF     "   ; Classic: FK_SET2 bits1-0 = 0 MAP (KNIGHT), 3 OFF
-.else
-s_sec:   .db "SPARKLESMAP     OFF     "
-.endif
 v_on:    .db "ON      "
 v_off:   .db "OFF     "
 v_long:  .db "LONG    "
@@ -947,6 +922,8 @@ v_drop:  .db "DROPPED "
 v_lost:  .db "LOST    "
 v_ahead: .db "AHEAD   "
 v_center:.db "CENTER  "
+v_var:   .db "VARIABLE"
+v_orig:  .db "ORIGINAL"
 d_pre:   .db "LEFT RIGHT CHANGES  "
          .db "ALL SETTINGS AT ONCE"
 d_knock: .db "OFF HOPS IN PLACE   "
@@ -963,22 +940,19 @@ d_endg:  .db "A CROSS WAITS NEAR  "
          .db "BOSS  TORCH WINS TOO"
 d_spawn: .db "NO ZOMBIES RISING   "
          .db "RIGHT UNDER ARTHUR  "
-.if CLASSIC
-d_sec:   .db "MAP LISTS FOUND     "
-         .db "SECRETS AT READY    "
-.else
-d_sec:   .db "SPARKLES MARK HIDDEN"
-         .db "ITEMS  MAP LIST ONLY"
-.endif
+d_spk:   .db "MARKS HIDDEN ITEMS  "
+         .db "WITH A SPARKLE      "
 d_qs:    .db "STAND UP AS SOON AS "
          .db "DOWN IS LET GO      "
 d_cam:   .db "AHEAD SHOWS MORE OF "
          .db "THE WAY YOU FACE    "
+d_jump:  .db "LET GO OF A TO CUT  "
+         .db "THE JUMP SHORT      "
 d_exit:  .db "BACK TO THE OPTIONS "
          .db "                    "
 
 ; =====================================================================================
-; SECRETS (v0.9): found list, READY-screen list, sparkles
+; SPARKLES (v0.9, v0.12: ON/OFF only; READY list and MAP removed): found bitmap + markers
 ; =====================================================================================
 ; hl -> this stage's secrets table
 sec_list:ld a, [$C0AD]
@@ -1064,8 +1038,8 @@ h_sfnd: push bc
         ldh a, [$FF8B]          ; (replaced)
         or $02
         ret
-; READY screen (after "READY" is printed, LCD off): new stage -> clear found; list found secrets
-h_rdy:  ld a, [$C0AD]
+; every gameplay frame: queue a sparkle sprite at each unfound secret trigger on screen
+h_spk:  ld a, [$C0AD]           ; v0.12: a new stage forgets the found list (was done by the READY hook)
         ld b, a
         ld a, [FK_STG]
         cp b
@@ -1079,91 +1053,7 @@ h_rdy:  ld a, [$C0AD]
         dec c
         jr nz, @cl
 @same:  ld a, [FK_SET2]
-        and $03
-        cp $03
-        ret z
-        xor a
-        ld [FK_T], a            ; found
-        ld [FK_T+1], a          ; total
-        call sec_list
-@lp:    ld a, [hl+]
-        cp $FF
-        jr z, @sum
-        inc hl
-        ld a, [hl+]
-        ld d, a                 ; id
-        ld a, [hl+]
-        ld e, a                 ; kind
-        ld a, [FK_T+1]
-        inc a
-        ld [FK_T+1], a
-        push hl
-        call isfound
-        jr z, @nf
-        ld a, e
-        and $7F
-        ld c, a
-        add a, a
-        add a, c
-        add a, a                ; *6
-        ld hl, sec_nm
-        add a, l
-        ld l, a
-        jr nc, @h
-        inc h
-@h:     ld a, [FK_T]
-        ld c, $0D               ; row 13, 3 names per row
-@r:     cp $03
-        jr c, @c
-        sub $03
-        inc c
-        jr @r
-@c:     ld b, a
-        add a, a
-        add a, b
-        add a, a
-        inc a
-        ld d, a
-        ld e, c
-        ld b, $08
-        ld c, $06
-        call PRINT
-        ld a, [FK_T]
-        inc a
-        ld [FK_T], a
-@nf:    pop hl
-        jr @lp
-@sum:   ld a, [FK_T+1]
-        or a
-        ret z
-        ld hl, s_secr
-        ld d, $03
-        ld e, $0C
-        ld b, $08
-        ld c, $08
-        call PRINT
-        ld hl, FK_T             ; found count, already a font digit (0-9)
-        ld d, $0B
-        ld e, $0C
-        ld b, $08
-        ld c, $01
-        call PRINT
-        ld hl, s_of
-        ld d, $0C
-        ld e, $0C
-        ld b, $08
-        ld c, $04
-        call PRINT
-        ld hl, FK_T+1
-        ld d, $10
-        ld e, $0C
-        ld b, $08
-        ld c, $01
-        jp PRINT
-.if !CLASSIC                    ; Classic edition: sparkle markers and their tile compiled out
-; every gameplay frame: queue a sparkle sprite at each unfound secret trigger on screen
-h_spk:  ld a, [FK_SET2]
-        and $03
+        and S2_SPK
         ret nz
         ld a, [FK_FC]
         inc a
@@ -1265,7 +1155,6 @@ spk_gfx:ldh a, [$FF4F]
         ldh [$FF4F], a
         ret
 g_spk:  .db $10, $10, $10, $10, $10, $10, $EE, $FE, $10, $10, $10, $10, $10, $10, $00, $00
-.endif
 ; ---- secrets table (generated by tools/secrets_extract.py; trigger X block, Y block, id = (param-$79CD)/10, name index|$80 harmful)
 sec_tab:.dw sec_s1, sec_s2, sec_s3, sec_s4, sec_s5, sec_s6, sec_none
 sec_s1:
@@ -1311,8 +1200,4 @@ sec_s6:
         .db $1D, $16, $3A, $0A
         .db $FF
 sec_none:.db $FF
-; item names, READY-screen font (0-9, A-Z = $0A-$23, space $FF), 6 chars each
-sec_nm: .db $16, $18, $17, $0E, $22, $FF, $0C, $18, $12, $17, $1C, $FF, $0C, $15, $18, $0C, $14, $FF, $01, $1E, $19, $FF, $FF, $FF, $0A, $1B, $16, $18, $1B, $FF, $0F, $1B, $18, $10, $FF, $FF, $15, $0A, $17, $0C, $0E, $FF, $14, $17, $12, $0F, $0E, $FF, $1D, $18, $1B, $0C, $11, $FF, $0A, $21, $0E, $FF, $FF, $FF, $0C, $1B, $18, $1C, $1C, $FF
-s_secr: .db $1C, $0E, $0C, $1B, $0E, $1D, $1C, $FF
-s_of:   .db $FF, $18, $0F, $FF
 FKEND:

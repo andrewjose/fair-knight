@@ -32,7 +32,7 @@ SITES = {  # (bank, addr): original bytes at a hook site (must match before patc
     (1, 0x74A3): '79eac2c0',    # stage 6 boss killed: ld a,c / ld [$C0C2],a
     (0, 0x05A6): 'cd9a38',      # gameplay loop: call $389A
     (1, 0x7997): 'f08bf602',    # hidden-item trigger: ldh a,[$FF8B] / or $02
-    (0x3E, 0x4596): 'cd4108',   # READY screen: call PRINT
+    (0, 0x31E7): 'f0a93c',       # v0.12 jump state: ldh a,[$FFA9] / inc a
     (0, 0x3143): 'fae0c0e6b2',  # v0.10 crouch state: ld a,[$C0E0] / and $B2
     (0, 0x38F1): '7ad65057',    # v0.10 camera follow: ld a,d / sub $50 / ld d,a
 }

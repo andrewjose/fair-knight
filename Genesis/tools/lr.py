@@ -1,6 +1,6 @@
 """Minimal headless libretro frontend (ctypes) for genesis_plus_gx."""
 import ctypes as C, numpy as np, os
-CORE='/usr/lib/x86_64-linux-gnu/libretro/genesis_plus_gx_libretro.so'
+CORE=os.environ.get('FK_GPGX','/usr/lib/x86_64-linux-gnu/libretro/genesis_plus_gx_libretro.so')
 class GameInfo(C.Structure): _fields_=[('path',C.c_char_p),('data',C.c_void_p),('size',C.c_size_t),('meta',C.c_char_p)]
 class Geom(C.Structure): _fields_=[('bw',C.c_uint),('bh',C.c_uint),('mw',C.c_uint),('mh',C.c_uint),('ar',C.c_float)]
 class Timing(C.Structure): _fields_=[('fps',C.c_double),('sr',C.c_double)]
@@ -19,9 +19,10 @@ class Core:
         s.l=C.CDLL(CORE); s.keys=0; s.frame=None; s.fmt=1
         def env(cmd,data):
             if cmd==9 or cmd==31:   # GET_SYSTEM_DIRECTORY / GET_SAVE_DIRECTORY
-                C.cast(data,C.POINTER(C.c_char_p))[0]=C.cast(SYSDIR,C.c_char_p).value; return True
+                C.cast(data,C.POINTER(C.c_void_p))[0]=C.cast(SYSDIR,C.c_void_p).value; return True
             if cmd==10: s.fmt=C.cast(data,C.POINTER(C.c_int))[0]; return True   # SET_PIXEL_FORMAT
             if cmd==3: C.cast(data,C.POINTER(C.c_bool))[0]=False; return True      # GET_CAN_DUPE
+            if cmd==15: C.cast(data,C.POINTER(C.c_void_p))[1]=None; return False   # GET_VARIABLE: no override (core defaults)
             return False
         def vid(data,w,h,pitch):
             if not data: return

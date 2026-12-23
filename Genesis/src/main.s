@@ -71,21 +71,59 @@ fk_wpick:
         movea.l 0x32CE(a5),a4
         jmp     0x1AB22
 
-| ---- AIR CONTROL FULL: replaces "cmpi.l #$1219A,$24(a1)" at $8AC6 in the airborne routine $8A72
-| (jumps, falls and the hit hop all run it). Left/Right in the air set the sideways speed to the jump
-| speed for the current armour (table $9196, stride 8, indexed by +$11); no sideways input keeps the
-| current speed, so an untouched jump is the original arc. Vertical speed and gravity are not touched.
-| The hit hop is excluded (continuation $3338(a5) = $8C60). Facing is left to the game's own mid-air
-| turn code. The jump animation pointer encodes the travel direction ($1219A = +X, $1221A = -X) and
-| $8AC6-$8B00 force vx to match it, so it is switched to follow the new sign.
+| ---- AIR HOOK: replaces "cmpi.l #$1219A,$24(a1)" at $8AC6 in the airborne routine $8A72
+| (jumps, falls and the hit hop all run it, once per frame, before the physics step). Two features:
+|
+| JUMP HEIGHT VARIABLE (FKB_JUMP = 0). Arthur's jump is "vertical speed + gravity": the takeoff speed is
+| the word at $9198 + 8*armour(+$11) ($03C0 bare, $0420 armoured), gravity is -$38 per frame, so a full jump
+| rises about 41 px in 19 frames. When the jump button (bit 5 of the held-input byte $32DC) is released
+| while Arthur is still rising, the rise speed is capped at JCAP ($0180 = 1.5 px/frame) once the first
+| JMIN/56 = 4 frames are over (a tap climbs about 22 px of the 40 px full jump). The cap only ever lowers the speed, so a held
+| button leaves every frame identical to the original. FK_JACT marks "this rise is a player jump": it is
+| set on the first airborne frame of a jump (vertical speed exactly equal to the takeoff speed, the hook runs
+| before gravity) and cleared when the speed is no longer positive; other upward pushes (the wind at $3AD22
+| sets $0300) therefore never match and are not cut. The hit hop (continuation $3338(a5) = $8C60) is excluded.
+|
+| AIR CONTROL FULL (FKB_AIR = 0): Left/Right in the air set the sideways speed to the jump speed for the
+| current armour (table $9196, stride 8, indexed by +$11); no sideways input keeps the current speed, so an
+| untouched jump is the original arc. Vertical speed and gravity are not touched. Facing is left to the
+| game's own mid-air turn code. The jump animation pointer encodes the travel direction ($1219A = +X,
+| $1221A = -X) and $8AC6-$8B00 force vx to match it, so it is switched to follow the new sign.
 | Exit: flags = the original cmpi, so the bne at $8ACE behaves as before.
         .globl fk_air
 fk_air:
         movem.l d0-d1/a0,-(sp)
-        btst    #FKB_AIR,FK_SET
-        bne.s   9f                      | OFF (original)
         cmpi.l  #0x8C60,0x3338(a5)
-        beq.s   9f                      | hit recoil: no steering
+        bne.s   0f
+        clr.b   FK_JACT                 | hit recoil: no steering, no jump cut
+        bra.w   9f
+0:      btst    #FKB_JUMP,FK_SET2
+        bne.s   a_air                   | JUMP HEIGHT ORIGINAL
+        move.w  0x16(a1),d0             | vertical speed (up is positive)
+        bgt.s   1f
+        clr.b   FK_JACT                 | apex passed or falling: the jump is over
+        bra.s   a_air
+1:      moveq   #0,d1
+        move.b  0x11(a1),d1
+        lsl.w   #3,d1
+        lea     0x9198,a0
+        move.w  (a0,d1.w),d1            | takeoff speed for this armour
+        tst.b   FK_JACT
+        bne.s   2f
+        cmp.w   d1,d0                   | first airborne frame of a jump: exactly the takeoff speed
+        bne.s   a_air
+        move.b  #1,FK_JACT
+        bra.s   a_air
+2:      btst    #5,0x32DC(a5)           | jump button still held: original arc
+        bne.s   a_air
+        subi.w  #JMIN,d1
+        cmp.w   d1,d0
+        bgt.s   a_air                   | still inside the guaranteed minimum hop
+        cmpi.w  #JCAP,d0
+        ble.s   a_air
+        move.w  #JCAP,0x16(a1)          | cut: climb at most 1.5 px/frame from here
+a_air:  btst    #FKB_AIR,FK_SET
+        bne.s   9f                      | AIR CONTROL OFF (original)
         move.b  0x32DC(a5),d0           | input: bit0 right, bit1 left
         andi.b  #3,d0
         beq.s   9f
@@ -97,14 +135,14 @@ fk_air:
         lea     0x9196,a0
         move.w  (a0,d1.w),d1            | jump speed for this armour
         btst    #1,d0
-        beq.s   1f
+        beq.s   3f
         neg.w   d1
-1:      move.w  d1,0x14(a1)
+3:      move.w  d1,0x14(a1)
         cmpi.l  #0x1219A,0x24(a1)
-        beq.s   2f
+        beq.s   4f
         cmpi.l  #0x1221A,0x24(a1)
         bne.s   9f
-2:      move.l  #0x1219A,0x24(a1)
+4:      move.l  #0x1219A,0x24(a1)
         tst.w   d1
         bpl.s   9f
         move.l  #0x1221A,0x24(a1)

@@ -1,6 +1,6 @@
 """Navigation helpers (power-on based, so they work with any build)."""
 import os, sys
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lr import Core
 def to_title_menu(c):
     c.run(700); c.run(2,'START'); c.run(30)

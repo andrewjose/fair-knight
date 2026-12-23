@@ -26,7 +26,11 @@ air:    jsr LANDCHK
 @fall:  jsr kb6              ; falling phase
         jsr HOP_DOWN
         jsr YIELD
-        jmp air
+        bit FK_SET           ; KNOCKBACK ON (original setting): keep the original loop (knockback carries Arthur off the platform)
+        bmi air
+        jsr $F2F3            ; $04F0 bit $10: a moving platform (stage 1 raft, bank 4 $B8BE) caught Arthur this tick
+        beq air              ; no: keep falling
+        rts                  ; yes: the hop ends on the platform (LANDCHK only sees tiles, so it would never end)
 ; knockback step: speed $0C (rise/peak) or $06 (fall), as in the original
 kb12:   lda #$0C
         .byte $2C            ; BIT abs opcode: swallows the next LDA #

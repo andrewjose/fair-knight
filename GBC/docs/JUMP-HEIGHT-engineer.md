@@ -1,0 +1,11 @@
+# JUMP HEIGHT - engineer level
+
+**Background.** Old console games have no physics engine. Arthur's jump is a lookup table: 40 numbers, one per video frame (about 0.67 s), each saying how many pixels to move vertically this frame. A counter (the "index") says which entry we are on. The first 17 entries move him up (big steps first, small steps near the top), then 6 zeros (hang time), then 17 entries move him down, the same numbers as the way up in reverse. Total up = total down, so he lands where he started. The game is not written for jump-cutting, so the height is decided the moment he leaves the ground.
+
+**The change.** Think of it as a patch ("hook") in the middle of an existing function: the original code does `index = index + 1` every frame; we replace that one line with a call to our own small function. If the option is on, Arthur is still rising (index 5-16), and the A button is no longer held, our function sets the index to `39 - index` instead. Because the table is symmetric, entry `39 - i` is exactly the negative of entry `i`. So the next frame undoes the last step he climbed, the one after undoes the step before, and so on: he retraces his rise and lands on the same ground height. No new physics, no new landing code; the game's own floor check ends the fall.
+
+**Why this is safe.** It only ever shortens a jump, so nothing new becomes reachable. It only runs in the jump state; hits, knockback, ladders and falling use other code. With the option off the function returns `index + 1`, i.e. what the original did. The first 5 steps always happen (minimum hop about 18 px) so a tap is a hop, not a twitch.
+
+**Cost.** One 3-byte patch in the game's fixed ROM bank (the always-visible bank, like code in the main binary rather than a plugin), the helper is 41 bytes in a gap of unused bytes before the cartridge header, one bit of our settings byte, one more menu row.
+
+**How it was tested.** A scripted emulator (a headless Game Boy) recorded Arthur's height every frame for jumps with A held, tapped, released at different times, with Right held and with a lance thrown mid-jump. With A held, the heights match the unmodified game frame by frame; with the option set to ORIGINAL every case matches; with VARIABLE the cut jumps peaked lower and landed at the starting height.

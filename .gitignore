@@ -13,3 +13,13 @@
 *.tgz
 builds/
 __pycache__/
+Genesis/tools/*.md
+!Genesis/tools/README*.md
+*.map
+*.sym
+*.so
+regression/vendor/
+regression/clean/
+regression/out/
+out/
+build/

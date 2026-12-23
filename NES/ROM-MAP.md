@@ -12,6 +12,7 @@ Session log
 - 2026-11-15: v0.3. Ladder safety, air control, endgame aid, heart cursor; stage select for testing; free-RAM survey across all sections (section 3.8). Secret markers researched but not built (section 5).
 - 2026-11-15: v0.4. Stage event lists decoded; hidden items are type `$11` (not `$20`). Secret markers (READY-screen list, sparkles, found bits), endgame cross moved to a fixed spot below the stage 6 boss (section 3.9).
 - 2026-11-16: v0.5 finished: flyer push-out widened to 36 px, full test set re-run, v0.5 released.
+- 2026-12-17: v0.6.2. QUICKSTAND (hook `$DD36`, FAR id 8), OPTIONS layout A, option bytes moved `$07FA/$07FB` -> `$06D4/$06D5` after finding that the scroll column buffer overwrote them (section 3.11). Earlier "`$07FA-$07FF` never written" claim corrected in 3.5.
 - 2026-11-15: v0.5. Enemy generators, event spawner and Arthur's contact chain mapped. FAIR SPAWNS option (zombie cap, spawn telegraph, 32 px push-out for generator enemies), new code region `BANK2B` (section 3.10).
 
 ---
@@ -161,15 +162,15 @@ In the final hack these become toggle-gated hooks (`KNOCKBACK`, `MERCY TIME`) ra
 
 - **Fixed bank 7** is almost full. Truly free: `$FFE8-$FFF9` (18, end padding), `$DA6A-$DA70` (7, padding before task entry `$DA71`), `$E562-$E568` (7, padding before task entry `$E569`). **Not free** despite looking empty: `$CA76-$CA95` (32 x `$FF` = source buffer for clearing a nametable row, read by `$CA63`), `$C84C-$C86B`/`$C8AB-$C8BD` (title text), `$F1A3+` (table), `$EB67+` (table). The v0.1 hop rewrite freed `$E27D-$E285` (9).
 - **Switchable banks**: bank 2 `$89D1-$971D` (3405), bank 1 `$8B0F-$97FF` (3313), bank 0 `$B560-$BFFF` (2720), plus smaller runs. Banks 4 and 6 have none.
-- **RAM**: `$07FA-$07FF` never written in ~45,000 frames of scripted play (title, stage 1, deaths, game over, continue) and not touched by the game-start path; cleared only by the power-on reset (the warm-reset path keeps RAM via the `$8B/$8C` = `$14/$22` signature). Other never-written areas are object-array tails, task-stack bottoms (`$0120+`, `$0140+`…) and player-2 data, so they were not used.
+- **RAM**: **CORRECTION 2026-12-17 (review finding F1): the claim below that `$07FA-$07FF` is never written is WRONG.** It was measured only on title + stage 1 (~45,000 frames). The original vertical-scroll column builder (bank 7 `$E79B-$E848`, `STA $07D8,X`, up to `$07FC`) writes `$07D8-$07FC` in stage 2 (towers, section 3) and the stage 3 cave climb (section 8), which overwrote FK_SET/FK_PRESET until v0.6.1. **Since v0.6.2 the options live at `$06D4/$06D5`** (see section 3.11). Original (v0.1-v0.6.1) text, kept for the record: `$07FA-$07FF` never written in ~45,000 frames of scripted play (title, stage 1, deaths, game over, continue) and not touched by the game-start path; cleared only by the power-on reset (the warm-reset path keeps RAM via the `$8B/$8C` = `$14/$22` signature). Other never-written areas are object-array tails, task-stack bottoms (`$0120+`, `$0140+`…) and player-2 data, so they were not used. **Correction (FPS review, 2026-12-15):** `$07AD-$07D7` is NOT free: it is the vertical-scroll row queue (`$E849` queues up to 35 tiles at `$07A6+`). Task stacks: 7 x 32 bytes at `$0100-$01DF` (task tops from the table at `$C3BC`), NMI stack from `$01EF` down (switched at `$C220`), idle/scheduler stack `$01F0-$01FF`; their bottoms are only unused down to each task's deepest S (measured: `$0115`, `$0131`, `$0159`, `$0171`, `$0191`, `$01B3`, `$01DB` (py65 write-watch, prototype 5, 2026-12-15; the earlier "`$0100` block reaches `$0100`" came from a harness bug) minus 6 bytes for an NMI. RESET clears only `$00-$FF` and `$0300-$07FF`: page 1 and page 2 keep power-on garbage. **FPS60 builds only (prototype 5+):** FPS state at `$071A-$071F` (0 references in all banks, canary-clean in 53 scenarios) and in measured-dead task-stack bottoms (`$0100-$0109`, `$0120-$0123`, `$0140-$014D`, `$0160-$0165`, `$0180-$0185`, `$01A0`, `$01C0-$01CF`; idle-time scratch below each task's deepest S); see src/fps.s. Not free after all: `$9B` (true-ending loop counter, bank 1 `$8612`/`$8792`), `$B3-$B9` (title score-digit buffer, `$C744`), `$1C-$1F` (task timers `$12,X`/`$13,X` of tasks 10/12), `$06FE-$0706` (9-entry boss part list, `$D7E9`).
 
 ### 3.6 Fair Knight code layout (v0.2)
 
 | Where | What |
 |---|---|
-| `$07FA` FK_SET | Settings bits; **set = original behaviour**, so RAM 0 at power-on = KNIGHT. bit7 knockback, bit6 mercy, bit5 weapon drop. |
-| `$07FB` FK_PRESET | bits 0-1: base preset 0 KNIGHT, 1 LEGEND, 2 ORIGINAL; bit 2: CUSTOM (changed by hand; Select restores the base) |
-| `$07FC/$07FD` | buttons last tick / newly pressed (edge detection, title + options) |
+| `$06D4` FK_SET (v0.6.2+; `$07FA` in v0.1-v0.6.1) | Settings bits; **set = original behaviour**, so RAM 0 at power-on = KNIGHT. bit7 knockback, bit6 mercy, bit5 weapon drop, bit4 ladder, bits3-2 air, bit1 sparkles (`02` = OFF), bit0 QUICKSTAND (1 = original crouch). Full map in 3.11. |
+| `$06D5` FK_PRESET (v0.6.2+; `$07FB` before) | bits 0-1: base preset 0 KNIGHT, 1 LEGEND, 2 ORIGINAL; bit 2: CUSTOM (changed by hand; Select restores the base); bit 3: one-shot ending flag (COLOURS builds); bit 4 (COLOURS builds): 1 = ORIGINAL colours; bit 5 (FPS builds only, `build.py --fps`): 1 = FPS 60 OFF (original 20 fps picture), 0 = ON; presets keep bits 4/5 and they do not set CUSTOM; bit 6 FAIR SPAWNS (1 = original); bit 7 ENDGAME AID (1 = original) |
+| `$07FC/$07FD` | buttons last tick / newly pressed (edge detection, title + options). `$07FC` is inside the column-buffer range but harmless (the title tick rewrites it every tick; v0.6.2 review N3) |
 | `$07FE` FK_CUR / `$07FF` FK_JOB | options screen cursor row / draw job (bit 7 = screen drawn, input enabled). Reset every title tick. |
 | `$FFE8` FAR | `LDY #id / JSR $FFE8`: saves `$C7`, maps bank 2 (writes `$C7` first, then the bus-conflict table), jumps to the dispatcher at `$89D1`. Return path `$DA6A` restores the bank. A is clobbered, X kept, carry is the return value. |
 | `$E229-$E27C` | Hit hop rewritten (rise loop + combined peak/fall loop, shared knockback step that tests bit 7) |
@@ -190,7 +191,7 @@ In the final hack these become toggle-gated hooks (`KNOCKBACK`, `MERCY TIME`) ra
 | `$C3DC` | Title init (re-entry used by the attract demo); ends by waiting for Start release, so leaving options with Start doesn't start a game. | confirmed |
 | Layout | Header row 4 (`$2086`); rows at nametable rows 8, 10, 12, 14, 16 (label column 4 via `rowa_*`, value column 18); cursor column 2 drawn as a 9-tall vertical write from a sliding window (`curcol`); description row 23 (`$22E2`); help rows 26-27. | confirmed |
 | Font | Digits `$00-$09`, A-Z `$0A-$23`, `$24` (c), `$25` !, `$26` ., `$27` heart (grey), space `$FF`; nothing arrow-like. Cursor glyph = `$25`. | confirmed (glyph survey) |
-| PPU queue | `$EECF` appends `addr,len,data` per row to `$0720+$31`, `$FF` terminated; ends below `$07FA`. Per tick the options handler queues <= ~150 bytes. | static |
+| PPU queue | `$EECF` appends `addr,len,data` per row to `$0720+$31`, `$FF` terminated; the scroll row queue (`$07A6+`) and the column buffer (`$07D8-$07FC`) are separate buffers above it (3.11). Per tick the options handler queues <= ~150 bytes. | static |
 
 ### 3.8 v0.3 (2026-11-15)
 
@@ -229,7 +230,7 @@ The value wraps after 13. `$CF` = stage index (confirmed). `$C2` = section progr
 | `$E562` | 7 (was padding) | — | `JSR $FFF5 / LDA $06FC / RTS` |
 | `$FFF5` | 5 (was padding) | — | `LDY #7 / JMP FAR` (FK id 7 = endgame aid) |
 
-**Settings.** `$07FA` bit 4 = ladder safety off. Bits 3-2 = air (`00` ASSIST, `01` FULL, `11` OFF). Bits 1-0 are reserved for SECRETS (`00` MAP, `01` MAP+SPARKLES, `11` OFF). `$07FB` bit 7 = endgame aid off. Presets: KNIGHT `$00/$00`, LEGEND `$DF/$81`, ORIGINAL `$FF/$82`.
+**Settings (v0.3 text, HISTORICAL: addresses and several bits changed, current map in 3.11).** `$07FA` bit 4 = ladder safety off. Bits 3-2 = air (`00` ASSIST, `01` FULL, `11` OFF; since v0.5.2 `00` FULL, `01` ASSIST). Bits 1-0 were reserved for SECRETS (`00` MAP, `01` MAP+SPARKLES, `11` OFF; since v0.6.2 bit 1 only). `$07FB` bit 7 = endgame aid off. Presets then: KNIGHT `$00/$00`, LEGEND `$D3/$80`, ORIGINAL `$FF/$82`. (v0.6.2: KNIGHT `$00/$00`, LEGEND `$D2/$80`, ORIGINAL `$FF/$C0`, see 3.11.)
 
 **RAM `$04C0-$04C3`** (FK_SPD, FK_WANT, FK_AIRH, FK_EGCD). `tools/ramsurvey2.py` played random input in every stage-select section: `$04C0-$04D1` was never written and never non-zero. The only code references nearby are `$04D0,x`/`$04D1,x` (scheduler register saves, x = task offset) and two probable data bytes misread as code.
 
@@ -372,7 +373,7 @@ New code region `BANK2B`: bank 2 `$BB67-$BE66` (`$300`, `$208` used). The build 
 - `$04D1`: hit-check scratch.
   - Bit 0: a telegraphing object is near Arthur.
   - Bit 1: a settled object is near him.
-- `$07FB` bit 6 (`FKP_FAIRSP`): 1 = original spawns.
+- FK_PRESET bit 6 (`FKP_FAIRSP`; `$07FB` before v0.6.2, `$06D5` since): 1 = original spawns.
   - Presets: KNIGHT 0, LEGEND 0, ORIGINAL 1.
 
 **Logic** (`src/fairspawn.s`)
@@ -420,6 +421,62 @@ New code region `BANK2B`: bank 2 `$BB67-$BE66` (`$300`, `$208` used). The build 
   - Bot runs of 2,600 frames: 1 difference each, at frame 191 (`$04F0`/`$04F3` swapped, `$0554`). Full RAM is identical at frames 189, 190, 192 and 193 (`t_f191.py`).
     - Cause: the far call at `$E014` adds a few cycles, so the frame cut lands at a different point inside the game's slot-shuffling code. It's a sampling artefact, not a gameplay change.
 - `t_fs_dist.py` also lists type `$00` objects at dx 0 / dy 0 in sections 1, 4, 5 and 11. Those are the READY-screen objects after the random walk falls into a pit (screenshot checked), not enemies.
+
+### 3.11 v0.6.2 (2026-12-17): QUICKSTAND, option storage moved, scroll column buffer
+
+**Bug F1 (found by the v0.6.2 review, present in every version with the options at `$07FA`).** The original game's vertical-scroll column builder (bank 7 `$E79B-$E848`; header + up to 30 tiles + second header + terminator; `STA $07D8,X` at `$E7C9`, `$E7E0`, `$E836`) writes `$07D8-$07FC`. It runs when the screen scrolls vertically: stage 2 towers (section 3) and stage 3 cave climb (section 8). Clean-ROM sentinel run: 16 frames hit `$07FA/$07FB` in `sec3_rand`, 110 in `sec8_walk`, 0 in the other 12 sections. In v0.6.1 `--fps --colours` that left `$07FA=$7D`, `$07FB=$77` (FPS 60 OFF, COLOURS ORIGINAL, CUSTOM, random other options). The v0.5/v0.6 claim "`$07FA-$07FF` never written" had only been measured on title + stage 1.
+
+**Fix.** `FK_SET = $06D4`, `FK_SET2 = FK_PRESET = $06D5` (`src/fk.inc`; the options code indexes `FK_SET,x` with x = `opt_reg` 0/1, so the two bytes must be adjacent). Chosen by a sentinel sweep (`$A5`, then `$5A`/`$FF` on the pick; 73 scenarios x 3 ROMs, all 14 sections, ~660k frames per pass; of 133 candidates only `$04DE $06D4 $06D5 $06FE $06FF $0701 $0703-$0706` were never written, `$06FE-$0706` = boss part list and `$04DE` = scheduler register save, so rejected) and an independent static scan of all 8 PRG banks (no store can reach `$06D4/$06D5`). Neighbours: `$06D0,x` demo fire counter (`$E029`, x = Arthur), `$06D1-$06D3` demo input playback (`$D2D8`), `$06D6-$06FD` block copied by `$D17F`, `$0680-$06CF` cleared by `$ED76`. Cold RESET clears `$0300-$07FF` (`$C02F-$C043`), so power-on = 0 = KNIGHT + QUICKSTAND ON + FPS ON + ARCADE with no init code; warm reset (`$8B/$8C` = `$14/$22`) keeps them. `$071E/$071F` are free again (v0.6.1 freed them) and are reserved for AIR LANCE (v0.6.3). `$07D8-$07FF` must NOT be used for new state (`$07FC-$07FF` = FK_TMP/FK_RET/FK_CUR/FK_JOB, title/OPTIONS scratch only). ROMs differ from the first v0.6.2 build only in the operand bytes `FA 07 -> D4 06` and `FB 07 -> D5 06`.
+
+**Option map (v0.6.2).**
+| Byte | Bit | Meaning (1 = original behaviour unless noted) |
+|---|---|---|
+| `$06D4` FK_SET | 7 | KNOCKBACK (1 = original knockback) |
+| | 6 | MERCY (1 = original 30 ticks, 0 = long 60) |
+| | 5 | WEAPON DROP (1 = original) |
+| | 4 | LADDER (1 = original) |
+| | 3-2 | AIR CONTROL (`00` FULL, `01` ASSIST, `11` OFF) |
+| | 1 | SPARKLES (0 = ON, 1 = OFF; value `$02`) |
+| | 0 | QUICKSTAND (1 = original crouch, 0 = fix; new in v0.6.2) |
+| `$06D5` FK_PRESET | 7 | ENDGAME AID (1 = original / off) |
+| | 6 | FAIR SPAWNS (1 = original) |
+| | 5 | FPS 60 (1 = OFF); FPS builds only |
+| | 4 | COLOURS (1 = ORIGINAL); COLOURS builds only |
+| | 3 | one-shot ending flag, set by `CEND`, consumed by `col_tmap` (never outside the ending's blank-screen call) |
+| | 2 | CUSTOM |
+| | 1-0 | base preset 0 KNIGHT, 1 LEGEND, 2 ORIGINAL |
+Presets (FK_SET / FK_PRESET): KNIGHT `$00/$00`, LEGEND `$D2/$80`, ORIGINAL `$FF/$C0` (`presets` and `presets2` in `src/bank2.s`; v0.6.1 LEGEND was `$D3`: bit 0 was part of SPARKLES then). FPS 60 and COLOURS (OPTIONS rows 10 and 11) are not part of the presets and never set CUSTOM: `cpy #3*9` in the CUSTOM coupling (was `#3*8`; v0.6.1 numbering), so option index 9 and up never mark CUSTOM.
+
+**QUICKSTAND (stuck crouch).** Vanilla crouch loop at bank 7 `$DD36`: `LDA $CC / AND #$0F / BEQ stand / AND #$08 / BEQ stay`: Arthur stays crouched while any of Down, Left or Right is held, and stands only when Up is held or nothing is. v0.6.2 replaces those 10 bytes (`A5 CC 29 0F F0 04 29 08 F0 06`, original SHA1[:8] `878befb5`, asserted by `build.py`, region `QSTAND`, file offset `0x1DD46`) with `LDY #8 / JSR FAR / BCS $DD40 / BCC $DD46 / NOP` (`A0 08 20 E8 FF B0 03 90 07 EA`). Carry set = stand (`$DD40`, `JSR $F32E`), clear = stay (`$DD46`, `LDA $CC`). FAR id 8 (`FKID_QSTAND`; the id was an unused constant before) = handler `qstand` in bank 2 (27 bytes, in the old `.res 245` padding): `A = $CC & $0F`; if QUICKSTAND is on (FK_SET bit 0 = 0) `A &= $0C` (Up|Down only); `A == 0` -> stand; `A & $08` (Up) -> stand; else stay. QUICKSTAND ON: Down, Down+Left/Right (turn), Down+B (crouch throw) stay; nothing, Left or Right alone, Up, Up+Down stand. OFF = the original test. The hook leaves A = Y = caller bank on both exits; neither target uses A (ORIGINAL trace equals the clean ROM in all six builds). Cost about +105 CPU cycles per crouch tick (estimate). Presets: ON in KNIGHT and LEGEND, OFF in ORIGINAL.
+
+**OPTIONS layout A (v0.6.2, all builds).** Single-spaced: header at `$2066` (nametable row 3), rows from row 5 (`ROW0 = 5`, `ROW0 + row`; 13 rows max with FPS 60 + COLOURS: rows 5-17), description at `$2282` (row 20), help `$22E2` / `$2302` (rows 23-24). This replaces the v0.2 layout of 3.7 (rows spaced by 2, header row 4, description row 23, help rows 26-27) and the v0.6.1 12-row variants (header row 1/2).
+
+**Bank 2 layout.** The menu tables grew by 22 bytes; this was absorbed by deleting the old `.res 20` filler and shrinking `.res 28` to 26, so `tcur`, `ladder`, `air`, `egsec`, `spark` and every routine after `d_fs1` keep their v0.6.1 addresses (the menu data and operands of menu code moved).
+
+### 3.12 v0.6.3 (2026-12-19): AIR LANCE
+
+AIR LANCE option (new OPTIONS row 7, 3 values ALIGN / TUCKED / ORIGINAL). In the original game Arthur's picture drops about 10 px (feet) for 9 frames when he throws a lance in mid-air (render only; logic Y unchanged). ALIGN keeps the jump height (-10/-10 throw, -9/-9 follow-through), TUCKED keeps the curled jump pose, ORIGINAL is the vanilla dip. Defaults: ALIGN in KNIGHT and LEGEND, ORIGINAL in ORIGINAL; the row marks CUSTOM. Storage `$071E` bits 2-0 (0 ALIGN, 3 TUCKED, 7 ORIGINAL; 1/2 reserved for HALF/EASE) and `$071F` (air flag). Hook bank 4 `$803C` (8 B, original SHA1 ebdfcd80, `LDY #10 / JSR FAR / NOP x3`), FAR id 10, ids 5/6 now air-flag stubs, handler 148 B at bank 2 `$BD6F`. OPTIONS page now 14 rows (rows 5-18).
+
+Verified headless (T3, gate 3 APPROVE WITH NOTES, independent rebuild of all six): `$071E/$071F` sentinel 292 runs 0 writes; al_opt 34/34 + 37/37; F1 repro 40/40; qs_opt 18/18 + 21/21; rv_qs 103/105 default (known F5) and 105/105 `--fps --colours`; raft 0 stuck; FPS parity 27/27 ON and OFF; power-on 64 seeds 0 diffs; ending f1776; sprite-list overwrite `$04C0-$04D3` measured only: max 14 drawn objects, never reached. Not tested on hardware, Mesen, Nestopia or FCEUX; how the modes look is the maintainer's call. Source `src\` (v0.6.2 source: `archived\src-v0.6.2`); builds `builds\Fair Knight NES v0.6.3 - air lance\`; internal evidence `quickstand-work\T3-REPORT.md`, `tests-v063\`. Docs: `docs\AIR-LANCE-{plain,engineer,technical}.md`.
+
+Full notes: `docs/AIR-LANCE-technical.md`.
+
+### 3.13 v0.6.4 (2026-12-21): JUMP HEIGHT
+
+JUMP HEIGHT option (new OPTIONS row 8 after AIR LANCE, VARIABLE / ORIGINAL). Releasing A while Arthur is still rising cuts the rest of the rise: the handler sets the jump step counter `$0607,x` to 2 (only the 4 px and 3 px steps of the table `$DEFD` remain). Original rise = counter 6..1 = 7,7,6,5,4,3 = 32 px; a cut from tick 2 / 3 / 4 gives 14 / 21 / 27 px, tick 5+ nothing. Tick 1 is never cut; `$CC` bit 7 (A) is sampled once per 20 Hz tick; holding A keeps the original arc frame for frame. Not applied in the attract demo (`$94 != 0`) nor outside the rise (`$061D,x` bit 2 = rising, set at `$DE30`, cleared at `$DE56`).
+
+| What | Where |
+|---|---|
+| Hook | none new: FAR id 5 (`$DE40` rise and `$DE86` peak air steps, `LDY #5 / JSR FAR`) = `al_a12`, bank 2 `$BDED` (BANK2B, file `$BDFD`), 49 B (was 11); `al_a6` now `$BE1E` (was `$BDF8`) |
+| Option | `AL_MODE` `$071E` bit 3 (`AL_JHMASK = AL_JHORIG = $08`, set = ORIGINAL, power-on 0 = VARIABLE); bits 2-0 stay AIR LANCE; bits 7-4 free |
+| Presets | `presets3` = `AL_ALIGN, AL_ALIGN, AL_ORIG|AL_JHORIG` = `$00, $00, $0F` |
+| OPTIONS row | option index 7 (row 8): `opt_reg $4A`, `opt_mask $08`, `opt_n 2`, `opt_val $00,$08,0`; labels `l_jh`, `v_var`, `d_jh0`, `d_jh1` at the end of the BANK2 segment (`$9513`, `$9520`, `$952A`, `$9546`; fps+colours `$959F/$95AC/$95B6/$95D2`); `d_fs0` moved to the segment end too (`$94F7`) |
+| CUSTOM threshold | `cpy #3*10` -> `#3*11` (display rows FPS 60 / COLOURS are option indices 11 / 12); `#3*12` in the A1 = 0 variant |
+| Layout | 15 rows (rows 5-19) in the `--fps --colours` and `--fps-extrap --colours` builds; `DESC_ROW = max(20, ROW0 + NROWS + 1)` -> description `$22A2` (row 21) there, `$2282` (row 20) with 14 rows or fewer; help rows 23-24 unchanged |
+| Free space | BANK2 segment ends `$9561` (default) / `$95ED` (playtest) of `$96D1`; BANK2B ends `$BE28` of `$BE57` (46 B free) |
+| Address stability | `tcur`, `ladder`, `air12`/`air6`, `egsec`, `qstand`, `spark`, `alance`, `fshit`, `mercy_b2` and the colours handlers keep their v0.6.3 addresses in all six builds (debug-symbol diff); only `al_a6`, `presets`, `presets2` and the menu data moved |
+
+Tests and numbers: `docs/JUMP-HEIGHT-technical.md`, CHANGELOG v0.6.4.
 
 ## 4. Tooling (rebuild steps — the workspace resets)
 

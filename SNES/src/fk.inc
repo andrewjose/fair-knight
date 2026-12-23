@@ -6,6 +6,14 @@ FK_CUR   = $701F04          ; page cursor row
 FK_T     = $701F05          ; scratch
 FK_ATR   = $701F06          ; puts attribute
 S_KNOCK  = $01              ; knockback ON (original)
+S_AIROFF = $02              ; AIR CONTROL OFF (original: no steering in the air)
+S_JUMPO  = $04              ; JUMP HEIGHT ORIGINAL (every jump full height)
+S_LADO   = $08              ; LADDER SAFETY OFF (original)
+JCAP     = $0180            ; variable jump: rising speed cut to 1.5 px/frame on release
+JMIN1    = 786-4*32         ; first jump: only cut once the speed is below takeoff - 4 frames of gravity
+JMIN2    = 942-4*36         ; second (air) jump, same rule
+LADT     = 42               ; ladder safety: protected frames after stepping off the ladder
+JV_SECOND = 1               ; 1 = a tapped second jump is shortened too, 0 = first jump only
 ; ---- the base's settings (WRAM; bank $38 sees $0000-$1FFF as WRAM)
 B_CHEST  = $1FF0
 B_SLOW   = $1FF1

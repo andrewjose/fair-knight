@@ -1,9 +1,9 @@
 """Continues: from st_cont.bin (CONTINUE countdown on screen, clean ROM state), keep continuing and dying
 (no input), count how many CONTINUE screens appear. usage: t_cont.py ROM N"""
 import sys, os, numpy as np
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lr import Core
-G=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+G=os.path.dirname(os.path.abspath(__file__))
 c=Core(sys.argv[1]); c.load(open(os.path.join(G,'st_cont.bin'),'rb').read())
 if len(sys.argv)>3: c.poke(0xFFFE95,int(sys.argv[3]))   # difficulty word $FE94: 1 practice, 0 professional
 def is_cont():

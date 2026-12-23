@@ -4,6 +4,32 @@ Source ROM: `Ghouls 'n Ghosts (USA, Europe).md`, 655,360 bytes,
 MD5 `c61ff4bcdf10813c74f36ab57e29f646`, CRC32 `4f2561d5`.
 Source and tooling are in the combined Fair Knight repo (`Genesis/`); there is no separate Genesis repo.
 
+## v0.6 — jump height; single edition
+
+ROM MD5 `9fa9bf960a2278cfe4cbe448b9c374ff` (1,048,576 bytes). Build: `python3 src/build.py tools/gng.md OUT.md` (needs `binutils-m68k-linux-gnu`).
+
+### Plain-language overview
+- **JUMP HEIGHT: VARIABLE** (new option). Hold the jump button for the full jump, exactly like the original. Tap it for a short hop (about half height). Let go partway up and Arthur stops climbing soon after.
+  - KNIGHT and LEGEND use VARIABLE. ORIGINAL uses ORIGINAL (every jump full height, as in the unmodified game).
+  - Details: `docs/JUMP-HEIGHT-plain.md`.
+- **One version only.** The separate "Classic" file is gone (it was the same ROM with a different name). There are no secret markers, secret counts or map screen, and there never were on Genesis.
+- **No endgame aid.** Investigated and left out; see `docs/ENDGAME-AID-findings.md`.
+- The options page now has 8 rows (JUMP HEIGHT added).
+
+### Engineer level
+- The jump is "vertical speed + gravity", not a table. Releasing the button while Arthur is still rising caps his upward speed at 1.5 px/frame (after the first 4 frames), so he coasts a few more pixels and then falls normally. A held button never triggers the cap, so full jumps are identical to the original (tested frame by frame). The shared airborne routine already had one of our hooks (air control); the jump logic lives in the same routine, no new patch site. `docs/JUMP-HEIGHT-engineer.md`.
+- Housekeeping: the unused option bits (spawns, endgame, secrets) were deleted from the source and the build script no longer writes a symbol file unless asked (`--sym`).
+- **Options storage**: canary test of the whole `$FF5A00-$FF5A0F` block through stages 0-3 and 5 (stage-poked) and 6000 frames of continue loops: not overwritten. One byte of it (`$FF5A0A`) is now our own flag.
+- **`$3AD22`** (suspected second knockback): not a player-hit path (static analysis; the routine never ran in my samples, so it is **not confirmed in play**). It is only reached from one enemy state routine (`bsr $3ACFA` at `$3A9AE`; `$3AD22` is the tail of that routine, camera X window 1530-2682). It runs when the direction-input bytes `$331E/$331F` match a flag saved in the enemy (`+$48`), and then sets Arthur's vy to `$0300` and vx to a fixed value by direction: an enemy-attached launch driven by the player's own input, not damage. A bot trace (5 stage starts x 1500 frames, Musashi replay logging every write to Arthur `+$14/+$16`, `docs/v0.6-evidence/trace-arthur-velocity-writes.txt`) found only the walk, jump, air, hit-hop, landing and platform-carry routines, and a few of our own. Not changed.
+- **Death hop**: when Arthur dies he is thrown with the table at `$A202` (vx `$01CC` = 1.8 px/frame, vy `$0400`). It is not touched by KNOCKBACK OFF; Arthur is dead anyway, so it cannot put him in a pit.
+
+### Deep technical
+- **Source changes**: `src/main.s` `fk_air` now = JUMP HEIGHT + AIR CONTROL (hook `$8AC6`, 8 bytes, same site as v0.3-v0.5; code grew 2252 -> 2462 bytes). `src/fk.inc`: `FKB_JUMP` = `FK_SET2` bit 1, `FK_JACT` = `$FF5A0A`, `JMIN` = `4*56`, `JCAP` = `$0180`; `FKB_SPAWN/ENDG/SECR*` deleted. `src/menudata.inc`: `NROWS` 8, row `JUMP HEIGHT` (VARIABLE / ORIGINAL). `src/menu.s`: presets `00,00` KNIGHT, `03,01` LEGEND (was `E3,01`: bits 4-7 were the removed spawn/endgame/secrets bits), `FF,FF` ORIGINAL; description row 20 -> 21.
+- **Jump**: takeoff vy = word at `$9198 + 8*armour(+$11)` (`$03C0` bare, `$0420` armoured), gravity `$FFC8` (-56/frame). `fk_air` arms `FK_JACT` when vy equals the takeoff value on the first airborne frame; cuts only when armed, `$32DC(a5)` bit 5 (jump button) is clear, `vy <= takeoff - JMIN` and `vy > JCAP`; clears the flag when vy <= 0 and on the hit hop (`$3338(a5) = $8C60`). Full table in `docs/JUMP-HEIGHT-technical.md`. Hop heights (armoured): tap 22 px, released after 6 frames 25, after 8 31, after 10 35, held 14+ frames 40 (= original). Bare: tap 20, full 34.
+- **RAM** (work RAM, inverted bits): `$FF5A00` `FK_SET` b0 knockback, b1 mercy, b2 weapon drop, b3 air control (b4-b7 unused); `$FF5A01` preset (0-2, bit 7 CUSTOM); `$FF5A02` `FK_SET2` b0 ladder, b1 jump height; `$FF5A03` cursor; `$FF5A04` scratch; `$FF5A06-09` dropped item; `$FF5A0A` `FK_JACT`.
+- **Tests** (`docs/v0.6-evidence/`): `t_jump.txt` (PASS: ORIGINAL == clean for every hold, VARIABLE full hold == clean, taps 22 px landing at start height); `t_menu6.txt` + `menu-page-all-states.png` (PASS: each of the 8 rows, presets, reset, wrap, EXIT, 0/59 idle frames changed, outer 8 px clear); `t_core.txt` (ORIGINAL vs clean: idle 600, bot 3000, tapbot 3000 frames, 0 differ; KNIGHT no-knockback and long mercy as before); `t_store.txt` (PASS); `regression-knight.txt` (air control, ladder 43 frames, weapon drop, parity across pickup, 3 continue screens, presets end to end: all as v0.5); `jump-curves.png`, `jump-curves-apex.png`.
+- **Test infrastructure note**: the saved states are GENPLUS-GX 1.7.6; the Ubuntu 1.7.4/1.7.5 core cannot load them. Build the libretro core from GitHub master (`RESUME.md`). `tools/lr.py` reads `FK_GPGX`. `tools/run1.py` takes `SET[,SET2]`; `t_core.py` also runs a "tapbot" so JUMP HEIGHT is exercised.
+
 ## v0.5 — options page fits the screen
 
 ### Plain-language overview
@@ -167,10 +193,10 @@ Source and tooling are in the combined Fair Knight repo (`Genesis/`); there is n
   - `$8CBC`: the mercy timer is set on landing. LONG writes 240.
   - `$2408`: `fk_opt` draws the hint and polls C (bit 5 of `$FFF603`, newly-pressed). If C is pressed, it runs `fk_page`, then re-enters the OPTION init at `$233C`.
 - **RAM**: `$FF5A00` holds `FK_SET`, inverted:
-  - bit 0 knockback, bit 1 mercy, bit 2 weapon drop, bit 3 air control, bit 4 spawns, bit 5 endgame, bits 6-7 secrets.
+  - bit 0 knockback, bit 1 mercy, bit 2 weapon drop, bit 3 air control; bits 4-7 were reserved for spawns, endgame and secrets but never implemented (removed from the source in v0.6).
   - `$FF5A01` is `FK_PRESET` (0/1/2, bit 7 = CUSTOM), `$FF5A02` is `FK_SET2` (bit 0 ladder), `$FF5A03` is the page cursor.
   - The block was chosen by a long-session never-written survey and a canary test: it survives title, options, stage start and 15k frames, and is cleared at boot.
-- **Presets** (FK_SET, FK_SET2): KNIGHT `00,00`, LEGEND `E3,01`, ORIGINAL `FF,FF`.
+- **Presets** (FK_SET, FK_SET2): KNIGHT `00,00`, LEGEND `E3,01` (v0.6: `03,01`), ORIGINAL `FF,FF`.
 - **Font**: page text maps ASCII onto existing VRAM tiles; see `src/menudata.inc`.
   - A-I = `$54B-$553`, K-P = `$554-$559`, R-U = `$55A-$55D`, W = `$55E`, Y = `$55F`, J = `$12C`, V = `$12D`, X = `$12E`.
   - Digits are `$562-$56D` (not contiguous); `-` = `$560`, `!` = `$561`.

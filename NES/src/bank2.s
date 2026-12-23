@@ -1,5 +1,6 @@
 ; Fair Knight code in PRG bank 2 (free padding from $89D1).
 .include "fk.inc"
+.include "colours_cfg.inc"
 .segment "BANK2"
 .export fk_dispatch
 fk_dispatch:
@@ -12,9 +13,31 @@ fk_dispatch:
         lda fk_lo,y
         pha
         rts
-fk_lo:  .byte <(wpick-1), <(title-1), <(tcur-1), <(opt-1), <(ladder-1), <(air12-1), <(air6-1), <(egsec-1), <(ready-1), <(spark-1), <(sfound-1), <(fshit-1)
-fk_hi:  .byte >(wpick-1), >(title-1), >(tcur-1), >(opt-1), >(ladder-1), >(air12-1), >(air6-1), >(egsec-1), >(ready-1), >(spark-1), >(sfound-1), >(fshit-1)
+fk_lo:  .byte <(wpick-1), <(title-1), <(tcur-1), <(opt-1), <(ladder-1), <(al_a12-1), <(al_a6-1), <(egsec-1), <(qstand-1), <(spark-1), <(alance-1), <(fshit-1)
+.if FPS60
+        .byte <(mercy_b2-1)   ; id 12 (FPS build only)
+.endif
+.if COLOURS
+        .byte <(col_spr-1), <(col_sprf-1), <(col_tmap-1), <(col_stage-1), <(col_ready-1), <(col_govr-1)   ; ids FKID_COLBASE+0..5
+.endif
+fk_hi:  .byte >(wpick-1), >(title-1), >(tcur-1), >(opt-1), >(ladder-1), >(al_a12-1), >(al_a6-1), >(egsec-1), >(qstand-1), >(spark-1), >(alance-1), >(fshit-1)
+.if FPS60
+        .byte >(mercy_b2-1)
+.endif
+.if COLOURS
+        .byte >(col_spr-1), >(col_sprf-1), >(col_tmap-1), >(col_stage-1), >(col_ready-1), >(col_govr-1)
+.assert (* - fk_hi) = FKID_COLBASE + 6, error, "FAR id table / FKID_COLBASE mismatch"
+.endif
 .import fshit
+.import alance, al_a12, al_a6   ; v0.6.3 AIR LANCE (al_site.s, BANK2B): ids 5/6 go through the air-flag stubs, id 10 = sprite hook
+.export air12, air6
+.if COLOURS
+.import col_spr, col_sprf, col_tmap, col_stage, col_ready, col_govr
+.import l_col, v_arc, d_co0, d_co1
+.endif
+.if FPS60
+.import mercy_b2
+.endif
 
 ; ---- WEAPON DROP -------------------------------------------------------
 ; Called from the item-pickup code (bank 4, $BA63) with X = item object slot.
@@ -39,7 +62,7 @@ wpick:  lda FK_SET
         lda #0
         sta $0607,x
         lda $05AF            ; always drop 24 px back toward the start of the stage (left),
-        sec                  ; whichever way Arthur faces (design decision, v0.5.1)
+        sec                  ; whichever way Arthur faces (maintainer, v0.5.1)
         sbc #24
         sta $05AF,x
         lda $0583
@@ -131,11 +154,16 @@ title:  jsr edge
 
 ; ---- OPTIONS screen tick (FK id 3, from optgate's loop) ---------------------
 ; Rows: 0 PRESET, 1..NOPT options, NOPT+1 EXIT.
-; Each option is a 2- or 3-value field in FK_SET ($07FA) or FK_PRESET ($07FB) (opt_reg 0/1),
+; Each option is a 2- or 3-value field in FK_SET ($06D4) or FK_PRESET ($06D5) (opt_reg 0/1; v0.6.2b, were $07FA/$07FB),
+; or AL_MODE ($071E, opt_reg AL_MODE-FK_SET = $4A; v0.6.3 AIR LANCE: the code reads/writes FK_SET,x so any base+offset works),
 ; with the field values in opt_val (index 0 = the Fair Knight / KNIGHT value).
 ; To add an option: append one entry to every opt_* table and a label to lbl_*.
 NPRESET  = 3
-NOPT     = 8
+.if FPS60
+NOPT     = 12+COLOURS        ; v0.6.4: +JUMP HEIGHT. FPS build: + FPS 60 row (FK_PRESET bit 5); COLOURS adds the last row (v0.6.2: +QUICKSTAND; v0.6.3: +AIR LANCE)
+.else
+NOPT     = 11+COLOURS        ; v0.6.4: +JUMP HEIGHT. v0.6.2: +QUICKSTAND; v0.6.3: +AIR LANCE
+.endif
 NROWS    = NOPT+2
 ROW_EXIT = NROWS-1
 NJOBS    = NROWS+1           ; job 0 = header/help, jobs 1..NROWS = one row each
@@ -143,7 +171,14 @@ JOB_DRAWN = $80              ; FK_JOB bit7: whole screen drawn once (input enabl
 JOB_DIRTY = $40              ; FK_JOB bit6: cursor column + description need redrawing
 JOB_MASK  = $3F              ; FK_JOB bits0-5: draw job, JOB_IDLE = nothing left to draw
 JOB_IDLE  = $3F
-ROW0     = 4                 ; nametable row of the PRESET line; rows are 2 apart (v0.5: 4, for 8 options)
+; v0.6.2 layout A (single-spaced, same in every build): header row 3, PRESET on row 5, one row per line (up to 14 rows =
+; rows 5..18 since v0.6.3 AIR LANCE; was 13 = 5..17), description row 20, help rows 23-24. All inside the TV safe area (the old 2-row spacing reached row 24-27).
+ROW0     = 5                 ; nametable row of the PRESET line; rows are 1 apart
+.if ROW0+NROWS+1 > 20
+DESC_ROW = ROW0+NROWS+1      ; v0.6.4: 15 rows (5..19) push the description from row 20 to row 21 (one blank row above it)
+.else
+DESC_ROW = 20
+.endif
 optleave:
         sec
         rts
@@ -232,10 +267,20 @@ opt:    jsr edge
         and $23
         ora opt_val,y
         sta FK_SET,x
-        lda FK_PRESET
+.if (FPS60 && (COLOURS = 0)) || (COLOURS && COL_A1_NOCUSTOM)
+        cpy #3*11            ; v0.6.4: option index 11+ (FPS 60, COLOURS; was 10+, JUMP HEIGHT = index 7) are display settings: they do not make the preset CUSTOM (A1); v0.6.2: QUICKSTAND = option index 5 (was 3*8); v0.6.3: AIR LANCE = option index 6 (was 3*9)
+        bcs @nocust
+.endif
+.if FPS60 && COLOURS && (COL_A1_NOCUSTOM = 0)
+        cpy #3*11            ; A1 = 0: only FPS 60 (option 11 since v0.6.4) is exempt, COLOURS (option 12) marks CUSTOM
+        bcc @cust
+        cpy #3*12
+        bcc @nocust
+.endif
+@cust:  lda FK_PRESET
         ora #FKP_CUSTOM
         sta FK_PRESET
-        jmp redraw
+@nocust: jmp redraw
 @pre:   lda FK_PRESET
         and #$03
         tay
@@ -261,10 +306,19 @@ redraw: lda FK_JOB           ; a value changed: restart the row refresh, and red
 setpre: tay
         lda presets,y
         sta FK_SET
+.if FPS60 || COLOURS
+        lda FK_PRESET        ; FPS 60 (bit 5) and COLOURS (bit 4) are display settings: presets and SELECT keep them (rc2, F6)
+        and #(FPS60*$20)|(COLOURS*$10)
+        sta $23
         tya
         ora presets2,y
+        ora $23
+.else
+        tya
+        ora presets2,y
+.endif
         sta FK_PRESET
-        rts
+        jmp setal            ; v0.6.3: + AIR LANCE mode (presets3, in the QUICKSTAND padding so nothing else moves); Y = preset
 ; curidx: Y = option row (1..NOPT) -> X = option index, A = current value index (0 if no match)
 curidx: tya
         tax
@@ -320,8 +374,8 @@ draw:
         SRC #<s_heart, #>s_heart
         lda #1
         jsr prt
-        ; description of the highlighted row (row 24, column 2)
-        AT $2302
+        ; description of the highlighted row (v0.6.2: row 20, column 2)
+        AT $2000+DESC_ROW*32+2 ; v0.6.2: description row 20 (v0.6.4: below the last row, row 21 with 15 rows), column 2
         ldy FK_CUR
         jsr rowdesc
         lda #28
@@ -331,15 +385,15 @@ draw:
 @job:   ; one piece of the screen per tick (A = job)
         cmp #0
         bne @row
-        AT $2046             ; header (row 2)
+        AT $2066             ; v0.6.2: header row 3, column 6
         SRC #<s_head, #>s_head
         lda #19
         jsr prt
-        AT $2342
+        AT $22E2             ; v0.6.2: help row 23
         SRC #<s_help1, #>s_help1
         lda #28
         jsr prt
-        AT $2362
+        AT $2302             ; v0.6.2: help row 24
         SRC #<s_help2, #>s_help2
         lda #28
         jsr prt
@@ -347,7 +401,7 @@ draw:
 @row:   sec
         sbc #1
         tay                  ; Y = row
-        lda rowa_lo,y        ; label at column 4 of nametable row ROW0+2*row
+        lda rowa_lo,y        ; label at column 4 of nametable row ROW0+row
         sta $24
         lda rowa_hi,y
         sta $25
@@ -462,16 +516,17 @@ curaddr: lda rowa_lo,y
         rts
 rowa_lo:
 .repeat NROWS, r
-        .byte <($2000+(ROW0+2*r)*32+4)
+        .byte <($2000+(ROW0+r)*32+4)
 .endrepeat
 rowa_hi:
 .repeat NROWS, r
-        .byte >($2000+(ROW0+2*r)*32+4)
+        .byte >($2000+(ROW0+r)*32+4)
 .endrepeat
 ; per preset: FK_SET (set bit = original behaviour) and FK_PRESET high bits (bit7 = endgame aid off, bit6 = fair spawns off)
 ;               KNIGHT LEGEND ORIGINAL
-presets:  .byte $00,   $D3,   $FF   ; LEGEND: air FULL (bits3-2 = 00), secrets OFF
-presets2: .byte $00,   $80,   $C0
+presets:  .byte $00,   $D2,   $FF   ; LEGEND: air FULL (bits3-2 = 00), sparkles OFF (bit1), QUICKSTAND ON (bit0 = 0); v0.6.2: was $D3
+;
+presets2: .byte $00,   $80,   $C0   ; rc2 (F6): no colour bit here, FPS 60 and COLOURS are display settings independent of the presets
 .charmap $20, $FF
 .repeat 10, i
   .charmap $30+i, i
@@ -487,8 +542,30 @@ s_help2: .byte "SELECT RESET  START EXIT    "
 s_blank: .byte "          "
 s_heart: .byte CURSOR
 ; row labels (13 chars): PRESET, options..., EXIT
-lbl_lo: .byte <l_pre, <l_kb, <l_mer, <l_wd, <l_lad, <l_air, <l_end, <l_sec, <l_fs, <l_exit
-lbl_hi: .byte >l_pre, >l_kb, >l_mer, >l_wd, >l_lad, >l_air, >l_end, >l_sec, >l_fs, >l_exit
+.if FPS60
+lbl_lo: .byte <l_pre, <l_kb, <l_mer, <l_wd, <l_lad, <l_air, <l_qs, <l_al, <l_jh, <l_end, <l_sec, <l_fs, <l_fps
+.if COLOURS
+        .byte <l_col
+.endif
+        .byte <l_exit
+lbl_hi: .byte >l_pre, >l_kb, >l_mer, >l_wd, >l_lad, >l_air, >l_qs, >l_al, >l_jh, >l_end, >l_sec, >l_fs, >l_fps
+.if COLOURS
+        .byte >l_col
+.endif
+        .byte >l_exit
+l_fps:  .byte "FPS 60       "
+.else
+lbl_lo: .byte <l_pre, <l_kb, <l_mer, <l_wd, <l_lad, <l_air, <l_qs, <l_al, <l_jh, <l_end, <l_sec, <l_fs
+.if COLOURS
+        .byte <l_col
+.endif
+        .byte <l_exit
+lbl_hi: .byte >l_pre, >l_kb, >l_mer, >l_wd, >l_lad, >l_air, >l_qs, >l_al, >l_jh, >l_end, >l_sec, >l_fs
+.if COLOURS
+        .byte >l_col
+.endif
+        .byte >l_exit
+.endif
 l_pre:  .byte "PRESET       "
 l_kb:   .byte "KNOCKBACK    "
 l_mer:  .byte "MERCY TIME   "
@@ -496,7 +573,7 @@ l_wd:   .byte "WEAPON DROP  "
 l_lad:  .byte "LADDER SAFETY"
 l_air:  .byte "AIR CONTROL  "
 l_end:  .byte "ENDGAME AID  "
-l_sec:  .byte "SECRETS      "
+l_sec:  .byte "SPARKLES     "
 l_fs:   .byte "FAIR SPAWNS  "
 l_exit: .byte "EXIT         "
 ; preset names / descriptions: KNIGHT, LEGEND, ORIGINAL, CUSTOM
@@ -513,34 +590,81 @@ pd_le:  .byte "ORIGINAL HITS  AIR CONTROL  "
 pd_or:  .byte "PLAYS LIKE THE ORIGINAL GAME"
 pd_cu:  .byte "YOUR OWN MIX OF OPTIONS     "
 d_exit: .byte "PRESS START OR A TO RETURN  "
-;           KNOCKBACK      MERCY        WEAPON DROP   LADDER         AIR CONTROL    ENDGAME AID    SECRETS        FAIR SPAWNS
-opt_reg:  .byte 0,             0,           0,            0,             0,             1,             0,             1
-opt_mask: .byte FKS_KNOCKBACK, FKS_MERCY,   FKS_WDROP,    FKS_LADDER,    FKS_AIR,       FKP_ENDGAME,   FKS_SECRETS,   FKP_FAIRSP
-; CLASSIC edition (build.py --classic): no in-stage sparkles. SECRETS offers MAP / OFF only;
-; MAP uses encoding $00 (so power-on RAM 0 = KNIGHT = MAP), $01 is never set, OFF stays $03.
-.if CLASSIC
-opt_n:    .byte 2,             2,           2,            2,             3,             2,             2,             2
-opt_val:  .byte $00,$80,0,     $00,$40,0,   $00,$20,0,    $00,$10,0,     $00,$04,$0C,   $00,$80,0,     $00,$03,0,     $00,$40,0
-.define VN v_off,v_on,v_off, v_long,v_norm,v_norm, v_on,v_off,v_off, v_on,v_off,v_off, v_full,v_asst,v_off, v_on,v_off,v_off, v_map,v_off,v_off, v_on,v_off,v_off
-.define VD d_kb0,d_kb1,d_kb1, d_me0,d_me1,d_me1, d_wd0,d_wd1,d_wd1, d_la0,d_la1,d_la1, d_ai1,d_ai0,d_ai2, d_en0,d_en1,d_en1, d_se0,d_se2,d_se2, d_fs0,d_fs1,d_fs1
+;           KNOCKBACK      MERCY        WEAPON DROP   LADDER         AIR CONTROL    QUICKSTAND     AIR LANCE        ENDGAME AID    SPARKLES       FAIR SPAWNS
+.if FPS60
+; FPS build: 9th option FPS 60 (FK_PRESET bit 5: 0 = ON, the default; 1 = OFF)
+opt_reg:  .byte 0,             0,           0,            0,             0,             0,             <(AL_MODE-FK_SET), <(AL_MODE-FK_SET), 1,             0,             1,             1
+.if COLOURS
+        .byte 1
+.endif
+opt_mask: .byte FKS_KNOCKBACK, FKS_MERCY,   FKS_WDROP,    FKS_LADDER,    FKS_AIR,       FKS_QSTAND,    7,                 AL_JHMASK,     FKP_ENDGAME,   FKS_SECRETS,   FKP_FAIRSP,    $20
+.if COLOURS
+        .byte FKP_COLORIG
+.endif
 .else
-opt_n:    .byte 2,             2,           2,            2,             3,             2,             3,             2
-opt_val:  .byte $00,$80,0,     $00,$40,0,   $00,$20,0,    $00,$10,0,     $00,$04,$0C,   $00,$80,0,     $00,$01,$03,   $00,$40,0
-.define VN v_off,v_on,v_off, v_long,v_norm,v_norm, v_on,v_off,v_off, v_on,v_off,v_off, v_full,v_asst,v_off, v_on,v_off,v_off, v_spark,v_map,v_off, v_on,v_off,v_off
-.define VD d_kb0,d_kb1,d_kb1, d_me0,d_me1,d_me1, d_wd0,d_wd1,d_wd1, d_la0,d_la1,d_la1, d_ai1,d_ai0,d_ai2, d_en0,d_en1,d_en1, d_se1,d_se0,d_se2, d_fs0,d_fs1,d_fs1
+opt_reg:  .byte 0,             0,           0,            0,             0,             0,             <(AL_MODE-FK_SET), <(AL_MODE-FK_SET), 1,             0,             1
+.if COLOURS
+        .byte 1
+.endif
+opt_mask: .byte FKS_KNOCKBACK, FKS_MERCY,   FKS_WDROP,    FKS_LADDER,    FKS_AIR,       FKS_QSTAND,    7,                 AL_JHMASK,     FKP_ENDGAME,   FKS_SECRETS,   FKP_FAIRSP
+.if COLOURS
+        .byte FKP_COLORIG
+.endif
+.endif
+; SPARKLES row: ON ($00) / OFF ($02), field FK_SET bit 1 (v0.6.2: was bits1-0 $00/$03; bit 0 is now QUICKSTAND).
+; QUICKSTAND row (v0.6.2): ON ($00) / OFF ($01), field FK_SET bit 0 (1 = original crouch).
+; AIR LANCE row (v0.6.3): ALIGN (0) / TUCKED (3) / ORIGINAL (7), field AL_MODE ($071E) bits 2-0; 1/2 reserved for HALF/EASE.
+; It is preset-dependent (KNIGHT/LEGEND ALIGN, ORIGINAL ORIGINAL; presets3) and marks CUSTOM like the gameplay rows.
+.if FPS60
+opt_n:    .byte 2,             2,           2,            2,             3,             2,             3,                 2,             2,             2,             2,             2
+.if COLOURS
+        .byte 2
+.endif
+opt_val:  .byte $00,$80,0,     $00,$40,0,   $00,$20,0,    $00,$10,0,     $00,$04,$0C,   $00,$01,0,     AL_ALIGN,AL_TUCKED,AL_ORIG, $00,AL_JHORIG,0, $00,$80,0,     $00,$02,0,     $00,$40,0,   $00,$20,0
+.if COLOURS
+        .byte $00,FKP_COLORIG,0
+.endif
+.define VN v_off,v_on,v_off, v_long,v_norm,v_norm, v_on,v_off,v_off, v_on,v_off,v_off, v_full,v_asst,v_off, v_on,v_off,v_off, v_aln,v_tuck,p_or, v_var,p_or,p_or, v_on,v_off,v_off, v_on,v_off,v_off, v_on,v_off,v_off, v_on,v_off,v_off
+.define VD d_kb0,d_kb1,d_kb1, d_me0,d_me1,d_me1, d_wd0,d_wd1,d_wd1, d_la0,d_la1,d_la1, d_ai1,d_ai0,d_ai2, d_qs0,d_qs1,d_qs1, d_al0,d_al1,d_al2, d_jh0,d_jh1,d_jh1, d_en0,d_en1,d_en1, d_se0,d_se2,d_se2, d_fs0,d_fs1,d_fs1, d_fp0,d_fp1,d_fp1
+.else
+opt_n:    .byte 2,             2,           2,            2,             3,             2,             3,                 2,             2,             2,             2
+.if COLOURS
+        .byte 2
+.endif
+opt_val:  .byte $00,$80,0,     $00,$40,0,   $00,$20,0,    $00,$10,0,     $00,$04,$0C,   $00,$01,0,     AL_ALIGN,AL_TUCKED,AL_ORIG, $00,AL_JHORIG,0, $00,$80,0,     $00,$02,0,     $00,$40,0
+.if COLOURS
+        .byte $00,FKP_COLORIG,0
+.endif
+.define VN v_off,v_on,v_off, v_long,v_norm,v_norm, v_on,v_off,v_off, v_on,v_off,v_off, v_full,v_asst,v_off, v_on,v_off,v_off, v_aln,v_tuck,p_or, v_var,p_or,p_or, v_on,v_off,v_off, v_on,v_off,v_off, v_on,v_off,v_off
+.define VD d_kb0,d_kb1,d_kb1, d_me0,d_me1,d_me1, d_wd0,d_wd1,d_wd1, d_la0,d_la1,d_la1, d_ai1,d_ai0,d_ai2, d_qs0,d_qs1,d_qs1, d_al0,d_al1,d_al2, d_jh0,d_jh1,d_jh1, d_en0,d_en1,d_en1, d_se0,d_se2,d_se2, d_fs0,d_fs1,d_fs1
 .endif
 opt_vnlo: .lobytes VN
+.if COLOURS
+        .byte <v_arc, <p_or, <p_or
+.endif
 opt_vnhi: .hibytes VN
+.if COLOURS
+        .byte >v_arc, >p_or, >p_or
+.endif
 opt_vdlo: .lobytes VD
+.if COLOURS
+        .byte <d_co0, <d_co1, <d_co1
+.endif
 opt_vdhi: .hibytes VD
+.if COLOURS
+        .byte >d_co0, >d_co1, >d_co1
+.endif
 v_on:   .byte "ON        "
 v_off:  .byte "OFF       "
 v_norm: .byte "NORMAL    "
 v_long: .byte "LONG      "
 v_asst: .byte "ASSIST    "
 v_full: .byte "FULL      "
-v_map:  .byte "MAP       "
-v_spark:.byte "SPARKLES  "
+        ; v0.6.0: 20 bytes of padding here (was v_map / v_spark) so later code did not move. v0.6.2: used up by the QUICKSTAND table entries (22 bytes) ...
+.if FPS60
+d_fp0:  .byte "SMOOTH 60 FPS MOVEMENT      "
+d_fp1:  .byte "ORIGINAL 20 FPS MOVEMENT    "
+.endif
 d_kb0:  .byte "HITS DO NOT PUSH ARTHUR BACK"
 d_kb1:  .byte "HITS KNOCK ARTHUR BACKWARD  "
 d_me0:  .byte "LONGER SAFE TIME AFTER A HIT"
@@ -554,10 +678,11 @@ d_ai1:  .byte "STEER FREELY WHILE JUMPING  "
 d_ai2:  .byte "ORIGINAL FIXED JUMPS        "
 d_en0:  .byte "CROSS WAITS BELOW THE BOSS  "
 d_en1:  .byte "FIND THE CROSS YOURSELF     "
-d_se0:  .byte "READY SCREEN LISTS SECRETS  "
-d_se1:  .byte "SECRETS ALSO SPARKLE IN PLAY"
-d_se2:  .byte "SECRETS ARE NOT SHOWN       "
-d_fs0:  .byte "NO ENEMIES APPEAR ON ARTHUR "
+d_se0:  .byte "SECRETS SPARKLE IN PLAY     "
+        .res 28-2-24+28-22, $FF   ; v0.6.4: +28 = d_fs0 moved to the end of the segment (BANK2 tail), -22 = JUMP HEIGHT table growth (reg/mask/n 3, val 3, lbl 2, rowa 2, VN 6, VD 6)
+        ;    ; v0.6.0: was d_se1 (padding, no move). v0.6.2: -2 = the rest of the QUICKSTAND table growth; v0.6.3: -24 = AIR LANCE growth above
+                             ; (setpre +2, rowa +2, lbl +2, opt_reg/mask/n +3, opt_val +3, VN/VD lo/hi +12), so tcur etc. stay at their v0.6.1/v0.6.2 addresses
+d_se2:  .byte "SPARKLES ARE HIDDEN         "
 d_fs1:  .byte "ORIGINAL ENEMY APPEARANCES  "
 
 ; ---- TITLE CURSOR: start on CONTINUE when a game can be continued ($BB != 0) ----
@@ -750,79 +875,60 @@ egsec:  lda FK_PRESET
         sta $04F0,y
         rts
 
-; ---- SECRETS ---------------------------------------------------------------
-.include "secrets.inc"
+; ---- SECRETS: sparkles only (v0.6.0: the READY-screen list and found tracking were removed) ----
 SPARK      = $56     ; small spark (hit-spark sprite, loaded in every stage tested)
 SPARK_DUCK = $66     ; larger four-point star: duck here
-bitm:   .byte $01,$02,$04,$08,$10,$20,$40,$80
-; sigchk: clear the found bits once per power-on
-sigchk: lda FK_SSIG
-        cmp #$A5
-        beq @r
-        lda #0
-        sta FK_SFOUND
-        sta FK_SFOUND+1
-        sta FK_SFOUND+2
-        sta FK_SFOUND+3
-        lda #$A5
-        sta FK_SSIG
-@r:     rts
-
-; FK id 10 (bank 4 $BBB9, X = hidden item): Arthur touched it the right way (ducking if required).
-; Mark it found, then return carry = original "armor item while Arthur already has armor" test.
-sfound: jsr sigchk
-        lda $94
-        bne @cond            ; attract demo: don't record
-        ldy #0
-@lp:    lda sec_s,y
-        cmp $C2
-        bne @nx
-        lda sec_xl,y
-        cmp $05AF,x
-        bne @nx
-        lda sec_xh,y
-        cmp $0583,x
-        bne @nx
-        lda sec_yh,y
-        cmp $056D,x
-        bne @nx
+unused: rts          ; (unreferenced since v0.6.3, kept so qstand/spark do not move) FK id 10 = AIR LANCE (v0.6.3), id 8 = QUICKSTAND (v0.6.2)
+; ---- QUICKSTAND (v0.6.2): FK id 8, from the crouch loop at bank 7 $DD36, X = Arthur, every crouch tick.
+; Original decision: nothing held or Up held -> stand; anything else (Down, Left, Right) -> stay crouched.
+; QUICKSTAND ON: Left/Right no longer keep Arthur down: A = pad & $0C (Up|Down); 0 -> stand, Up -> stand, Down alone -> stay.
+; (Down+Left/Right still turns him: the facing code at $DD46 runs when he stays; Down+B still throws: B is outside the $0F mask.)
+; Returns carry set = stand up ($DD40), clear = stay crouched ($DD46). FK_SET bit 0 = 1: original ($0F mask).
+qstand: lda $CC
+        and #$0F
+        tay
+        lda FK_SET
+        and #FKS_QSTAND
+        bne @orig            ; set = original
         tya
-        and #7
-        sty $22
+        and #$0C             ; ignore Left/Right
         tay
-        lda bitm,y
-        pha
-        lda $22
-        lsr a
-        lsr a
-        lsr a
-        tay
-        pla
-        ora FK_SFOUND,y
-        sta FK_SFOUND,y
-        jmp @cond
-@nx:    iny
-        cpy #NSEC
-        bne @lp
-@cond:  lda $061D,x
-        cmp #5
-        bne @no
-        lda $04F0
-        and #$20
-        bne @no
-        sec
+@orig:  tya
+        beq @up              ; nothing (that counts) held: stand
+        and #$08
+        bne @up              ; Up: stand (original)
+        clc
         rts
-@no:    clc
+@up:    sec
         rts
+l_qs:   .byte "QUICKSTAND   "
+d_qs0:  .byte "LET GO OF DOWN TO STAND UP  "
+d_qs1:  .byte "ORIGINAL CROUCH CONTROLS    "
+qs_end:
+.assert (d_qs0-l_qs) = 13 && (d_qs1-d_qs0) = 28 && (qs_end-d_qs1) = 28, error, "QUICKSTAND strings must be 13 / 28 / 28 chars"
+; ---- v0.6.3 AIR LANCE: OPTIONS strings + preset tail (the handler itself is al_site.s in BANK2B) ----
+setal:  lda presets3,y       ; from setpre (Y = preset index): AIR LANCE mode of the preset
+        sta AL_MODE
+        rts
+;               KNIGHT    LEGEND    ORIGINAL
+presets3: .byte AL_ALIGN, AL_ALIGN, AL_ORIG|AL_JHORIG   ; v0.6.4: bit 3 = JUMP HEIGHT (0 VARIABLE in KNIGHT/LEGEND, 8 ORIGINAL in ORIGINAL)
+l_al:   .byte "AIR LANCE    "
+v_aln:  .byte "ALIGN     "
+v_tuck: .byte "TUCKED    "      ; (ORIGINAL uses p_or)
+d_al0:  .byte "AIR THROW KEEPS JUMP HEIGHT "
+d_al1:  .byte "KEEP THE JUMP POSE TO THROW "
+d_al2:  .byte "ORIGINAL AIR THROW DIP      "
+al_end:
+.assert (v_aln-l_al) = 13 && (v_tuck-v_aln) = 10 && (d_al0-v_tuck) = 10 && (d_al1-d_al0) = 28 && (d_al2-d_al1) = 28 && (al_end-d_al2) = 28, error, "AIR LANCE strings must be 13 / 10 / 10 / 28 / 28 / 28 chars"
+        .res 245-(al_end-qstand), $FF        ; v0.6.0: with the rts above = the 246 bytes of secrets.inc tables + bitm/sigchk/sfound; keeps spark at its old address (v0.6.2: shrunk by the QUICKSTAND handler + strings; v0.6.3: + AIR LANCE strings/presets3/setal)        ; v0.6.0: with the rts above = the 246 bytes of secrets.inc tables + bitm/sigchk/sfound; keeps spark at its old address (v0.6.2: shrunk by the QUICKSTAND handler + strings)
 
 ; FK id 9 (bank 4 $BB8C, X = hidden item, every tick while it waits).
-; Original: invisible (sprite $49, draw bit cleared). SPARKLES: a twinkling spark at the spot,
+; Original: invisible (sprite $49, draw bit cleared). SPARKLES ON: a twinkling spark at the spot,
 ; the larger star where you must duck, red palette for the harmful time-down item.
 spark:
-.if .not CLASSIC                 ; CLASSIC: no sparkles at all, hidden items stay invisible as in the original
         lda FK_SET
         and #FKS_SECRETS
-        cmp #FKS_SECRETS_SPARK   ; v0.5.2: 00 = SPARKLES (KNIGHT default), 01 = MAP, 03 = OFF
+        cmp #FKS_SECRETS_SPARK   ; 00 = SPARKLES ON (KNIGHT default), 02 = OFF (bit 1 only since v0.6.2)
         bne @orig
         lda $94
         bne @orig
@@ -848,114 +954,16 @@ spark:
         ora #$80
         sta $04F0,x
         rts
-.endif
 @orig:  lda #$49
         sta $0522,x
         jmp $F346
 
-; FK id 8 (READY screen, after the lives digits): secrets summary, then the original
-; "rendering on" and the 90-tick wait value. Rows 18-22:
-;           HIDDEN ITEMS
-;   1 ....  2 .....  3 .......
-;   4 ....  5 ....  6 .....        (heart = found, dot = not found yet)
-ready:  jsr sigchk
-        lda FK_SET
-        and #FKS_SECRETS
-        cmp #FKS_SECRETS
-        beq @out
-        AT $224A
-        SRC #<s_hid, #>s_hid
-        lda #12
-        jsr prt
-        lda #0
-        sta FK_TMP           ; stage
-        sta FK_RET           ; item index
-        lda #$22
-        ldy #$83
-        jsr sline
-        lda #$22
-        ldy #$C3
-        jsr sline
-@out:   jsr $F17A            ; original: rendering on
-        lda #$5A             ; original wait: 90 ticks
-        sta $22
-        lda #0
-        sta $23
-        rts
-; sline: one line of three stages straight into the PPU queue ($0720+$31; NMI skips it while $4F != 0)
-; In: A = PPU address high, Y = low.
-sline:  sty $24
-        ldy #$FF
-        sty $4F
-        ldy $31
-        sta $0720,y
-        iny
-        lda $24
-        sta $0720,y
-        iny
-        sty $25              ; position of the length byte
-        iny
-        lda #3
-        sta $26
-@st:    ldx FK_TMP
-        txa
-        clc
-        adc #1               ; stage digit
-        sta $0720,y
-        iny
-        lda #$FF
-        sta $0720,y
-        iny
-        lda st_cnt,x
-        sta $27
-        beq @sp
-@sy:    jsr symbol
-        sta $0720,y
-        iny
-        inc FK_RET
-        dec $27
-        bne @sy
-@sp:    lda #$FF
-        sta $0720,y
-        iny
-        sta $0720,y
-        iny
-        inc FK_TMP
-        dec $26
-        bne @st
-        tya                  ; length = end - (length byte + 1)
-        clc
-        sbc $25
-        ldx $25
-        sta $0720,x
-        lda #$FF
-        sta $0720,y
-        sty $31
-        lda #0
-        sta $4F
-        rts
-; symbol: A = heart if item FK_RET was found, else dot (Y kept)
-symbol: tya
-        pha
-        lda FK_RET
-        and #7
-        tax
-        lda bitm,x
-        sta $22
-        lda FK_RET
-        lsr a
-        lsr a
-        lsr a
-        tax
-        lda FK_SFOUND,x
-        and $22
-        beq :+
-        pla
-        tay
-        lda #$27             ; heart
-        rts
-:       pla
-        tay
-        lda #$26             ; dot
-        rts
-s_hid:  .byte "HIDDEN ITEMS"
+; ---- v0.6.4 JUMP HEIGHT: OPTIONS strings (the handler is al_site.s al_a12, BANK2B). Placed at the very end of the BANK2 segment so
+; no in-play handler moves; d_fs0 moved here from the option-string block (its 28 bytes pay for the table growth, see the .res above).
+d_fs0:  .byte "NO ENEMIES APPEAR ON ARTHUR "
+l_jh:   .byte "JUMP HEIGHT  "
+v_var:  .byte "VARIABLE  "
+d_jh0:  .byte "TAP A HOP  HOLD A FULL JUMP "
+d_jh1:  .byte "ORIGINAL FIXED JUMP HEIGHT  "
+jh_end:
+.assert (v_var-l_jh) = 13 && (d_jh0-v_var) = 10 && (d_jh1-d_jh0) = 28 && (jh_end-d_jh1) = 28, error, "JUMP HEIGHT strings must be 13 / 10 / 28 / 28 chars"

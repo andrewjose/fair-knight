@@ -27,6 +27,17 @@ FKB = $380000          ; Fair Knight code bank (banks $20-$3D are blank in the b
         nop
         nop
         nop
+.segment "S_AIR"           ; 01:CFEC  JSR $D96A (jump loop: air control, then gravity + move)
+        jsr T_air
+.segment "S_LAD"           ; 01:D08D  JSR $D074 (ladder top: stand up)
+        jsr T_lad
+.segment "S_TRAMP"         ; 01:FE80  free space in bank 1 (the hooks are JSR, so they must be in bank 1)
+T_air:  jsl FKB|fk_air     ; A<>0: steer
+        bne :+
+        jmp $DE6F          ; plain gravity + move
+:       jmp $D96F          ; the base's steering body (ends in JMP $DE6F)
+T_lad:  jsl FKB|fk_lad
+        jmp $D074
 
 ; ---------------------------------------------------------------- FK bank
 .segment "FKCODE"
@@ -42,24 +53,94 @@ fk_kb:  jsl $018848
 :       pla
         rtl
 
+; JUMP HEIGHT + AIR CONTROL, once per frame of the jump loop, before gravity. DP = Arthur.
+; Out: Z set = do not steer (A = 0), Z clear = run the base's steering. Attract demo: as the base.
+fk_air: .a8
+        .i8
+        lda $1FB9
+        bne @demo
+        lda f:FK_SET
+        and #S_JUMPO
+        bne @air                ; ORIGINAL jump height
+        lda $1B                 ; rising? (vy is 24-bit signed, down positive)
+        bpl @air
+        lda $02C0               ; jump button held: full jump
+        bne @air
+        rep #$20
+        .a16
+        lda $19                 ; A = -vy
+        eor #$FFFF
+        inc a
+        cmp #JCAP+1
+        bcc @no                 ; already slower than the cap
+        ldy $14BC               ; 0 = first jump, else second jump
+        bne @two
+        cmp #JMIN1+1
+        bra @c
+@two:
+.if JV_SECOND = 0
+        bra @no
+.else
+        cmp #JMIN2+1
+.endif
+@c:     bcs @no                 ; still in the first frames of the jump
+        lda #$10000-JCAP
+        sta $19
+@no:    sep #$20
+        .a8
+@air:   lda f:FK_SET
+        and #S_AIROFF
+        eor #S_AIROFF
+        rtl
+@demo:  lda $1FF3
+        rtl
+
+; LADDER SAFETY: after Arthur stands up at the top of a ladder, give 42 protected frames
+; (the base's own mercy countdown flashes him and clears it). Never shortens running mercy.
+fk_lad: .a8
+        .i8
+        lda f:FK_SET
+        and #S_LADO
+        bne @x
+        lda $0E                 ; dead
+        bmi @x
+        lda $2E
+        cmp #LADT
+        bcs @x
+        lda #LADT
+        sta $2E
+        lda $08
+        ora #$90
+        sta $08
+        lda $0276
+        ora #$02
+        sta $0276
+@x:     rtl
+
 ; Leaderboard board type (the base's 0C:F246, reproduced): A = settings bitmask ->
 ; 0 CLEAN, 1 MINIMAL, 2 ENHANCED, 3 OTHER. Knockback OFF counts like the base's
 ; "other" settings (bit 7), so such runs are never filed as CLEAN/MINIMAL/ENHANCED.
 fk_cls: .a8
         .i8
-        pha
+        sta f:$7EAFA6           ; the settings mask
         lda f:FK_SET
-        and #S_KNOCK
-        bne :+
-        pla
-        ora #$80
-        bra @c
-:       pla
-@c:     cmp #$00
+        eor #$0F                ; now a set bit = a Fair Knight help is on
+        and #S_KNOCK|S_JUMPO|S_LADO
+        bne @help               ; KNOCKBACK OFF, JUMP VARIABLE or LADDER SAFETY ON
+        lda f:FK_SET
+        and #S_AIROFF
+        bne @h2                 ; AIR CONTROL OFF = original
+        lda f:$7EAFA6
+        and #$08
+        bne @h2                 ; AIR FULL with ENHANCED on is exactly the base's ENHANCED
+@help:  lda f:$7EAFA6
+        ora #$80                ; counts like one of the base's "other" settings
+        sta f:$7EAFA6
+@h2:    lda f:$7EAFA6
+        cmp #$00
         beq @r0
         cmp #$08
         beq @r2
-        sta f:$7EAFA6
         and #$9E
         bne @r3
         lda f:$7EAFA6

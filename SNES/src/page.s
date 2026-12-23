@@ -2,12 +2,12 @@
 ; Called from the OPTION MODE object (JSR from fk_optin). Runs its own loop, yielding a
 ; frame with the game's BRK #$00 (the object scheduler resumes after it), until START.
 ; Text goes into the game's text-layer buffer $7F9000; INC $0323 asks NMI to upload it.
-NROWS   = 7
-ROW_EXIT = 6
-ROW0    = 5             ; first option row on screen (rows 2 apart)
+NROWS   = 10
+ROW_EXIT = 9
+ROW0    = 5             ; first option row on screen (single spaced: rows 5-14)
 LBLCOL  = 4
 VALCOL  = 19
-DESCROW = 20
+DESCROW = 17            ; description rows 17-18
 .macro YIELD
         .byte $00,$00   ; BRK #$00: wait one frame
 .endmacro
@@ -132,31 +132,44 @@ tick:   php
         plp
         rts
 
+; Row kinds (rowkind) and their argument (rowarg):
+;   0 PRESET   1 Fair Knight bit (arg = mask in FK_SET)   2 base byte (arg = offset from B_CHEST)
+;   3 WEAPON (0-2)   4 EXIT
+K_PRE=0
+K_FK=1
+K_BASE=2
+K_WEAP=3
+K_EXIT=4
+rowkind: .byte K_PRE, K_FK, K_FK, K_FK, K_FK, K_BASE, K_BASE, K_BASE, K_WEAP, K_EXIT
+rowarg:  .byte 0, S_KNOCK, S_AIROFF, S_JUMPO, S_LADO, B_CHEST-B_CHEST, B_ENH-B_CHEST, B_ARMOR-B_CHEST, 0, 0
+
 ; A = 1 for Right, 0 for Left; changes the row under the cursor
         .a8
         .i16
 change: sta f:FK_T
+        rep #$20
         lda f:FK_CUR
-        bne @c1
-        lda f:FK_PRE            ; PRESET: cycle KNIGHT LEGEND ORIGINAL and apply
+        and #$00FF
+        tax
+        sep #$20
+        lda rowkind,x
+        beq @pre
+        cmp #K_FK
+        beq @fk
+        cmp #K_BASE
+        beq @base
+        cmp #K_WEAP
+        beq @weap
+        rts                     ; EXIT
+@pre:   lda f:FK_PRE            ; PRESET: cycle KNIGHT LEGEND ORIGINAL and apply
         jsr step3
         sta f:FK_PRE
         jmp apply_preset
-@c1:    cmp #1
-        bne @c2
-        lda f:FK_SET
-        eor #S_KNOCK
+@fk:    lda rowarg,x
+        eor f:FK_SET
         sta f:FK_SET
         rts
-@c2:    cmp #5
-        beq @weap
-        cmp #6
-        beq @x
-        rep #$20
-        and #$00FF
-        tax                     ; rows 2-4 toggle a base byte
-        sep #$20
-        lda rowvar-2,x
+@base:  lda rowarg,x
         rep #$20
         and #$00FF
         tax
@@ -170,7 +183,6 @@ change: sta f:FK_T
         jsr step3
         sta B_WEAP
         jmp save_base
-@x:     rts
 ; A = 0..2 -> A +/- 1 mod 3 (FK_T = 1: up)
         .a8
         .i16
@@ -188,7 +200,6 @@ step3:  pha
         bpl @r
         lda #2
 @r:     rts
-rowvar: .byte B_CHEST-B_CHEST, B_ENH-B_CHEST, B_ARMOR-B_CHEST
 
 ; Apply preset FK_PRE (0-2) to the base's settings and ours, then save the base's SRAM.
         .a8
@@ -319,36 +330,36 @@ clear:  ldx #0
 ; A = row -> A = value index for that row
         .a8
         .i16
-row_v:  cmp #0
-        bne :+
-        jmp match_preset
-:       cmp #1
-        bne :+
-        lda f:FK_SET
-        and #S_KNOCK
-        rts
-:       cmp #5
-        bne :+
-        lda B_WEAP
-        cmp #3
-        bcc @r
-        lda #0
-@r:     rts
-:       cmp #6
-        bne :+
-        lda #0
-        rts
-:       rep #$20
+row_v:  rep #$20
         and #$00FF
         tax
         sep #$20
-        lda rowvar-2,x
+        lda rowkind,x
+        bne :+
+        jmp match_preset
+:       cmp #K_FK
+        bne @nfk
+        lda rowarg,x
+        and f:FK_SET
+        beq @r
+        lda #1
+@r:     rts
+@nfk:   cmp #K_BASE
+        bne @nb
+        lda rowarg,x
         rep #$20
         and #$00FF
         tax
         sep #$20
         lda B_CHEST,x
         and #$01
+        rts
+@nb:    cmp #K_WEAP
+        bne @z
+        lda B_WEAP
+        cmp #3
+        bcc @r
+@z:     lda #0
         rts
 
 ; draw every row, the highlighted row's value and its two-line description

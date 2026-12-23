@@ -226,3 +226,11 @@ Letting go of Down while holding a direction used to leave Arthur crouched; QUIC
 - **Free space used:** 0:`$00BE-$00D6` (25 of 66 bytes). Bank 0 helpers start at `$3DF7` since v0.11: `$3DF6` must stay `$FF` (it ends the game's last animation list `2E 2F`; using it caused the Red Arremer hit glitch). 5 bytes left (standard).
 - **RNG:** 0:`$122F` (state `$C0E8-$C0EA`), mixes `ldh a,[$FF04]` at `$1245`. Test ROMs replace `F0 04` with `3E 00` there in both clean and build to compare logic without CPU-timing noise.
 - **Tests:** `t_qs.py`, `t_cam.py`, `t_camturn.py`, `t_camrun.py` (`--fly`), `t_spkcam.py`, `t_spawn2.py`, `t_menu10.py`, `t_orig.py` (now holds buttons and sets ORIGINAL after `h_init`, adds a crouch script).
+
+## 9. v0.12 (2026-12-21): jump height, sparkles only, single edition
+- Hook added: 0:`$31E7` `F0 A9 3C` -> `call h_jv` (h_jv 0:`$00D7`-`$00FF`, bank 0 gap full). Hook removed: 3E:`$4596` (READY screen `call PRINT` is original again).
+- Section 6.4 / 7 (secrets list, MAP, CLASSIC flag) are history: MAP, READY list, `T_rdy`, `h_rdy`, `sec_nm`, `s_secr`, `s_of`, `FK_T` and the Classic switch no longer exist.
+- `FK_SET2` `$DF03`: bit 0 JUMP HEIGHT (1 = ORIGINAL), bit 1 SPARKLES off, bit 2 QUICKSTAND off, bit 3 CAMERA center, bits 4-7 free. `FK_SET` bit `$20` (`S_SECR`) is unused/free.
+- RAM kept for sparkles: `$DF0B` stage, `$DF0C` frame counter, `$DF10-$DF17` found bitmap, `$DF20-$DF29` metasprites. Free: `$DF09-$DF0A`. VRAM sprite tile `$6F` still used by sparkles.
+- Options page: `NROWS` 13, rows 2-14, description rows 15-16, help row 17, `curtab` 13 pairs (y `$1E + 8n`). Row order: PRESET, KNOCKBACK, MERCY, OLD WEAPON, AIR CTRL, LADDER TOP, BOSS CROSS, FAIR SPAWN, SPARKLES, QUICKSTAND, CAMERA, JUMP HT, EXIT.
+- Bank 0 free: `$3FEF-$3FFF` (17 bytes, was 5) after `T_rdy` removal; `$00BE-$00FF` full.

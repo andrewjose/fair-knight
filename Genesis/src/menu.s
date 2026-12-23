@@ -119,8 +119,8 @@ apply_preset:
         move.b  1(a0,d0.w),FK_SET2
         rts
 | KNIGHT, LEGEND, ORIGINAL: FK_SET, FK_SET2 (1 = original behaviour)
-| LEGEND: original knockback and mercy, endgame aid off, secrets off; drop, air, spawns on; ladder off
-presets: .byte 0x00,0x00, 0xE3,0x01, 0xFF,0xFF
+| LEGEND: original knockback and mercy and ladders; weapon drop, air control and variable jump on
+presets: .byte 0x00,0x00, 0x03,0x01, 0xFF,0xFF
 
 | ---- drawing ---------------------------------------------------------------------------------------
 cls:    move.l  #0x40000003,VDP_CTRL    | clear plane A rows 0-27 (64 cells each)
@@ -203,7 +203,7 @@ dr_row: move.w  d5,d0
         addq.w  #1,d5
         cmp.w   #NROWS,d5
         blo     dr_row
-        move.w  #20,d0                  | description of the highlighted row
+        move.w  #21,d0                  | description of the highlighted row
         moveq   #1,d1
         bsr     at
         moveq   #0,d0

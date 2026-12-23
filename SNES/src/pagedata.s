@@ -5,16 +5,21 @@ s_help1: .byte "LEFT RIGHT CHANGE  A RESET",$FF
 s_help2: .byte "START RETURNS             ",$FF
 l0: .byte "PRESET        ",$FF
 l1: .byte "KNOCKBACK     ",$FF
-l2: .byte "CHEST HINTS   ",$FF
-l3: .byte "ENHANCED      ",$FF
-l4: .byte "BETTER ARMOR  ",$FF
-l5: .byte "WEAPON        ",$FF
-l6: .byte "EXIT          ",$FF
+l2: .byte "AIR CONTROL   ",$FF
+l3: .byte "JUMP HEIGHT   ",$FF
+l4: .byte "LADDER SAFETY ",$FF
+l5: .byte "CHEST HINTS   ",$FF
+l6: .byte "ENHANCED      ",$FF
+l7: .byte "BETTER ARMOR  ",$FF
+l8: .byte "WEAPON        ",$FF
+l9: .byte "EXIT          ",$FF
 v_knight: .byte "KNIGHT  ",$FF
 v_legend: .byte "LEGEND  ",$FF
 v_orig: .byte "ORIGINAL",$FF
 v_custom: .byte "CUSTOM  ",$FF
 v_on: .byte "ON      ",$FF
+v_full: .byte "FULL    ",$FF
+v_var: .byte "VARIABLE",$FF
 v_off: .byte "OFF     ",$FF
 v_coll: .byte "COLLECT ",$FF
 v_drop: .byte "DROP    ",$FF
@@ -35,10 +40,22 @@ d_c1: .byte "SPARKLES SHOW WHERE       ",$FF
 d_c1b: .byte "HIDDEN CHESTS APPEAR      ",$FF
 d_c0: .byte "ORIGINAL  NO CHEST HINTS  ",$FF
 d_c0b: .byte "                          ",$FF
-d_e1: .byte "AIR CONTROL  LEDGE FALL   ",$FF
-d_e1b: .byte "AND THROW CANCEL          ",$FF
-d_e0: .byte "ORIGINAL JUMPS            ",$FF
-d_e0b: .byte "                          ",$FF
+d_e1: .byte "LEDGE JUMP AND THROW      ",$FF
+d_e1b: .byte "CANCEL                    ",$FF
+d_e0: .byte "ORIGINAL  NO LEDGE JUMP   ",$FF
+d_e0b: .byte "OR THROW CANCEL           ",$FF
+d_ar1: .byte "FULL CONTROL IN THE AIR   ",$FF
+d_ar1b: .byte "WHILE YOU JUMP            ",$FF
+d_ar0: .byte "ORIGINAL  NO STEERING     ",$FF
+d_ar0b: .byte "AFTER YOU JUMP            ",$FF
+d_j1: .byte "RELEASE THE BUTTON EARLY  ",$FF
+d_j1b: .byte "FOR A SHORTER JUMP        ",$FF
+d_j0: .byte "ORIGINAL  EVERY JUMP      ",$FF
+d_j0b: .byte "IS THE SAME HEIGHT        ",$FF
+d_l1: .byte "SHORT PROTECTION WHEN YOU ",$FF
+d_l1b: .byte "CLIMB OFF A LADDER        ",$FF
+d_l0: .byte "ORIGINAL  NO PROTECTION   ",$FF
+d_l0b: .byte "AT THE TOP OF LADDERS     ",$FF
 d_a1: .byte "ARMOR STEPS DOWN ONE LEVEL",$FF
 d_a1b: .byte "FOR EACH HIT              ",$FF
 d_a0: .byte "ORIGINAL  ONE HIT TAKES   ",$FF
@@ -53,30 +70,32 @@ d_x: .byte "PRESS START TO RETURN     ",$FF
 d_xb: .byte "                          ",$FF
 nametab:
         .word v_knight,v_legend,v_orig,v_custom
-        .word v_off,v_on,v_on,v_on
-        .word v_off,v_on,v_on,v_on
-        .word v_off,v_on,v_on,v_on
-        .word v_off,v_on,v_on,v_on
+        .word v_off,v_on,v_blank,v_blank
+        .word v_full,v_off,v_blank,v_blank
+        .word v_var,v_orig,v_blank,v_blank
+        .word v_on,v_off,v_blank,v_blank
+        .word v_off,v_on,v_blank,v_blank
+        .word v_off,v_on,v_blank,v_blank
+        .word v_off,v_on,v_blank,v_blank
         .word v_off,v_coll,v_drop,v_drop
         .word v_blank,v_blank,v_blank,v_blank
 desctab:
         .word d_pk,d_pl,d_po,d_pc
-        .word d_k0,d_k1,d_k1,d_k1
-        .word d_c0,d_c1,d_c1,d_c1
-        .word d_e0,d_e1,d_e1,d_e1
-        .word d_a0,d_a1,d_a1,d_a1
+        .word d_k0,d_k1,d_x,d_x
+        .word d_ar1,d_ar0,d_x,d_x
+        .word d_j1,d_j0,d_x,d_x
+        .word d_l1,d_l0,d_x,d_x
+        .word d_c0,d_c1,d_x,d_x
+        .word d_e0,d_e1,d_x,d_x
+        .word d_a0,d_a1,d_x,d_x
         .word d_w0,d_w1,d_w2,d_w2
         .word d_x,d_x,d_x,d_x
-lbltab: .word l0,l1,l2,l3,l4,l5,l6
-rowoff: .word (ROW0+0)*64+LBLCOL*2,(ROW0+2)*64+LBLCOL*2,(ROW0+4)*64+LBLCOL*2,(ROW0+6)*64+LBLCOL*2,(ROW0+8)*64+LBLCOL*2,(ROW0+10)*64+LBLCOL*2,(ROW0+12)*64+LBLCOL*2
+lbltab: .word l0,l1,l2,l3,l4,l5,l6,l7,l8,l9
+rowoff: .word (ROW0+0)*64+LBLCOL*2,(ROW0+1)*64+LBLCOL*2,(ROW0+2)*64+LBLCOL*2,(ROW0+3)*64+LBLCOL*2,(ROW0+4)*64+LBLCOL*2,(ROW0+5)*64+LBLCOL*2,(ROW0+6)*64+LBLCOL*2,(ROW0+7)*64+LBLCOL*2,(ROW0+8)*64+LBLCOL*2,(ROW0+9)*64+LBLCOL*2
 ; presets: the base's $1FF0-$1FF6 (chest hints, slow timer, better armor, enhanced,
 ; weapon, shield, 1-up fix; $FF = leave alone), then FK_SET (bit = original)
-.ifdef CLASSIC
-CH = 0
-.else
-CH = 1
-.endif
+CH = 1                                          ; chest hints on (single edition)
 pre_tab:
-        .byte CH, $FF, 1, 1, 1, $FF, $FF, 0            ; KNIGHT
-        .byte CH, $FF, 0, 1, 1, $FF, $FF, S_KNOCK      ; LEGEND
-        .byte 0,  0,   0, 0, 0, 0,   0,   S_KNOCK      ; ORIGINAL
+        .byte CH, $FF, 1, 1, 1, $FF, $FF, 0                ; KNIGHT: all help on
+        .byte CH, $FF, 0, 1, 1, $FF, $FF, S_KNOCK|S_LADO   ; LEGEND: original hits, ladder safety off
+        .byte 0,  0,   0, 0, 0, 0,   0,   S_KNOCK|S_AIROFF|S_JUMPO|S_LADO ; ORIGINAL

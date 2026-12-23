@@ -3,6 +3,11 @@
 ; ends when it reaches 30. With MERCY = LONG the counter is halved before the compare (60 ticks).
 .include "fk.inc"
 .segment "MERCY"
+.if FPS60
+; FPS build: the routine lives in bank 2 (fps.s mercy_b2); fps.s appends its idle entry fps_t after this stub (prototype 6).
+        ldy #12              ; FKID_MERCY
+        jmp FAR
+.else
         jsr $F2FB            ; bit $40 (invincible) set?
         beq @ret
         inc $0647,x
@@ -18,3 +23,4 @@
         lsr a
         ror $04F0,x
 @ret:   rts
+.endif

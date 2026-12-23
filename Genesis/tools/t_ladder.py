@@ -2,9 +2,9 @@
 ($334C = $8F36, counters 0) with Up held, so the top-out completes (hook $8F7C) just before the
 enemy contact that hits an idle Arthur at frame 234. usage: t_ladder.py FK_ROM"""
 import sys, os
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lr import Core
-G=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); ST=open(os.path.join(G,'st_play.bin'),'rb').read()
+G=os.path.dirname(os.path.abspath(__file__)); ST=open(os.path.join(G,'st_play.bin'),'rb').read()
 def run(rom, set2):
     c=Core(rom); c.load(ST); log=[]
     for f in range(330):

@@ -1,5 +1,5 @@
 | Fair Knight (Genesis) - options page data. Rows are table-driven: add a row = one entry + its strings.
-        .equ NROWS, 7
+        .equ NROWS, 8
         .equ ROW_EXIT, NROWS-1
 | entry: label, value-pair index into vnames, kind (0 FK_SET bit, 1 FK_SET2 bit, 2 exit, 3 preset), bit, description
         .macro ROW label, vpair, kind, bit, desc0, desc1
@@ -14,6 +14,7 @@ rows:
         ROW s_wdrop,   V_WDROP, 0, FKB_WDROP, d_wdrop0, d_wdrop1
         ROW s_air,     V_AIR,   0, FKB_AIR,   d_air0,   d_air1
         ROW s_ladder,  V_LADDER,1, FKB_LADDER,d_lad0,  d_lad1
+        ROW s_jump,    V_JUMP,  1, FKB_JUMP,  d_jump0, d_jump1
         ROW s_exit,    0,       2, 0,         d_exit,   d_exit
 d_presets: .word d_knight-strings, d_legend-strings, d_orig-strings, d_custom-strings
 | value pairs: (value when the bit is 0, value when it is 1) as offsets into strings
@@ -22,11 +23,13 @@ d_presets: .word d_knight-strings, d_legend-strings, d_orig-strings, d_custom-st
         .equ V_WDROP, 8
         .equ V_AIR, 12
         .equ V_LADDER, 16
+        .equ V_JUMP, 20
 vnames: .word s_off-strings,  s_on-strings          | KNOCKBACK: 0 = off (Fair Knight), 1 = on (original)
         .word s_long-strings, s_normal-strings      | MERCY TIME
         .word s_on-strings,   s_off-strings         | WEAPON DROP: 0 = on (Fair Knight)
         .word s_full-strings, s_off-strings         | AIR CONTROL: 0 = full (Fair Knight)
         .word s_on-strings,   s_off-strings         | LADDER SAFETY: 0 = on (Fair Knight)
+        .word s_var-strings,  s_orig-strings        | JUMP HEIGHT: 0 = variable (Fair Knight)
 s_presets: .word s_knight-strings, s_legend-strings, s_orig-strings
 strings:
 s_preset: .asciz "PRESET"
@@ -36,6 +39,8 @@ s_wdrop:  .asciz "WEAPON DROP"
 s_air:    .asciz "AIR CONTROL"
 s_full:   .asciz "FULL"
 s_ladder: .asciz "LADDER SAFETY"
+s_jump:   .asciz "JUMP HEIGHT"
+s_var:    .asciz "VARIABLE"
 s_exit:   .asciz "EXIT"
 s_off:    .asciz "OFF"
 s_on:     .asciz "ON"
@@ -61,6 +66,8 @@ d_air0:   .asciz "STEER LEFT AND RIGHT IN THE AIR"
 d_air1:   .asciz "ORIGINAL - JUMPS CANNOT BE STEERED"
 d_lad0:   .asciz "SAFE FOR A MOMENT AT A LADDER TOP"
 d_lad1:   .asciz "ORIGINAL - NO SAFE TIME ON LADDERS"
+d_jump0:  .asciz "LET GO OF JUMP TO CUT IT SHORT"
+d_jump1:  .asciz "ORIGINAL - EVERY JUMP IS FULL HEIGHT"
 d_exit:   .asciz "PRESS START TO RETURN"
 s_title:  .asciz "FAIR KNIGHT OPTIONS"
 s_hint:   .asciz "C BUTTON - FAIR KNIGHT OPTIONS"

@@ -2,9 +2,9 @@
 stage-1 bot from st_play.bin). Arthur stands still after the pickup.
 usage: t_wdrop2.py ROM FKSET GRID.png"""
 import sys, os
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lr import Core; from util import grid
-c=Core(sys.argv[1]); c.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),'st_wd.bin'),'rb').read())
+c=Core(sys.argv[1]); c.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'st_wd.bin'),'rb').read())
 fk=int(sys.argv[2],16); c.poke(0xFF5A06,0);c.poke(0xFF5A07,0);c.poke(0xFF5A08,0);c.poke(0xFF5A09,0)
 P=[]; got=None; trace=[]
 for f in range(8700,8700+300):

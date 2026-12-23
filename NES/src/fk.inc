@@ -1,9 +1,18 @@
 ; Fair Knight shared definitions (NES, Ghosts'n Goblins USA)
-; ---- RAM (verified unused: never written in ~45k frames of play, survives game start/over)
-FK_SET   = $07FA   ; settings byte 1. A SET bit means ORIGINAL behaviour, so power-on (RAM = 0) = Knight defaults
+; ---- RAM
+; v0.6.2b (F1 fix): the two option bytes moved from $07FA/$07FB to $06D4/$06D5. The original game's vertical-scroll
+; column buffer (bank 7 $E79B-$E848, STA $07D8,X) writes $07D8-$07FC in stage 2 towers / stage 3 cave climb and
+; overwrote every option. $06D4/$06D5: never written in a sentinel sweep (A5/5A/FF, 73 scenarios x 3 ROMs, all 14
+; sections, ~660k frames per sentinel) and not read by the game (lockstep vs reference: 0 RAM differences); they sit
+; between the demo-playback bytes $06D0-$06D3 and the $06D6-$06FD block copied by $D17F, above the $0680-$06CF clear
+; at $ED76. Cold RESET clears $0300-$07FF (= KNIGHT, QUICKSTAND ON, FPS 60 ON, ARCADE); warm reset keeps them.
+; FK_SET and FK_SET2 must stay adjacent (options code indexes FK_SET,x with x = opt_reg 0/1).
+FK_SET   = $06D4   ; settings byte 1. A SET bit means ORIGINAL behaviour, so power-on (RAM = 0) = Knight defaults
   FKS_KNOCKBACK = $80   ; bit7: 1 = original knockback, 0 = no knockback
   FKS_MERCY     = $40   ; bit6: 1 = original mercy time (30 ticks), 0 = long (60 ticks)
-FK_SET2  = $07FB   ; settings byte 2 (reserved)
+FK_SET2  = FK_SET+1 ; settings byte 2 = FK_PRESET ($06D5; was $07FB before v0.6.2b)
+; FK_TMP/FK_RET/FK_CUR/FK_JOB: title + OPTIONS screen scratch only (re-initialised there; the column buffer can
+; still write $07FC = FK_TMP during play, which only affects the first title edge after play). Not options storage.
 FK_TMP   = $07FC
 FK_RET   = $07FD
 ; ---- game routines (bank 7, fixed)
@@ -37,7 +46,8 @@ FK_JOB     = $07FF   ; options screen: round-robin draw job (title tick resets i
   FKS_LADDER    = $10   ; bit4: 1 = original (no ladder-top safety), 0 = brief invincibility stepping off a ladder top
   FKS_AIR       = $0C   ; bits3-2: 00 FULL, 01 ASSIST, 11 OFF (original fixed arc)  [swapped in v0.5.2]
   FKS_AIR_ASSIST = $04
-  FKS_SECRETS   = $03   ; bits1-0: 00 SPARKLES, 01 MAP, 11 OFF  [swapped in v0.5.2]
+  FKS_SECRETS   = $02   ; bit1: 0 SPARKLES ON, 1 OFF (v0.6.2: was bits1-0 $03; bit 0 moved to QUICKSTAND)
+  FKS_QSTAND    = $01   ; bit0 (v0.6.2): 1 = original crouch (Left/Right keep Arthur down), 0 = QUICKSTAND (Left/Right do not)
   FKP_ENDGAME   = $80   ; FK_PRESET bit7: 1 = original (no endgame aid), 0 = cross guaranteed in stage 6
 FKID_LADDER = 4
 FKID_AIR12  = 5
@@ -56,12 +66,11 @@ STAND      = $DB65    ; Arthur standing/walking state
 JUMPWALL   = $DF5D    ; jump: $065D moving? then wall check (carry set = no move)
 FREESLOT   = $DA18    ; Y = free object slot 1..16, carry set = none
 ; ---- v0.4 ----------------------------------------------------------------
-FKID_READY  = 8       ; READY screen: secrets summary (from $C9E2)
+FKID_QSTAND = 8       ; v0.6.2: QUICKSTAND crouch check (was the unused READY-list slot)
 FKID_SPARK  = 9       ; hidden item waiting tick: sparkle (bank 4 $BB8C)
-FKID_SFOUND = 10      ; hidden item touched: record it (bank 4 $BBB9)
-FK_SFOUND   = $04C4   ; 4 bytes: one bit per hidden item (secrets.inc order), per power-on session
-FK_SSIG     = $04C8   ; $A5 once FK_SFOUND has been cleared (RAM is random at power-on on hardware)
-  FKS_SECRETS_SPARK = $00  ; FKS_SECRETS value for MAP+SPARKLES (v0.5.2: the default)
+FKID_SFOUND = 10      ; v0.6.0: unused slot (was found-item tracking); v0.6.3: id 10 = FKID_ALANCE (AIR LANCE), this name is unused
+; $04C4-$04C8 (found bits + signature) freed in v0.6.0
+  FKS_SECRETS_SPARK = $00  ; FKS_SECRETS value for SPARKLES ON (the default)
 EG_X        = 214     ; endgame aid cross: stage 6, floor below the boss floor (world X 214, Y $1BA)
 ; ---- v0.5 FAIR SPAWNS ------------------------------------------------------
   FKP_FAIRSP  = $40   ; FK_PRESET bit6: 1 = original spawns, 0 = fair spawns
@@ -71,3 +80,25 @@ FK_HFL      = $04D1   ; hit-check scratch: bit0 telegraph object near Arthur, bi
 FS_TEL      = 8       ; telegraph length: 7 spawn ticks of 3 frames (about 21 frames)
 FS_ZCAP     = 3       ; zombie waves start only while fewer than this many zombies are out (wave = up to 3 more)
 FK_OCUR     = FK_HFL  ; options screen only: row where the cursor heart is drawn ($FF = none); gameplay reuses it as hit-check scratch
+; ---- COLOURS (--colours, src/colours.s) -------------------------------------
+  FKP_COLORIG = $10   ; FK_PRESET bit 4: 1 = ORIGINAL NES colours, 0 = ARCADE colours (power-on 0 = ARCADE = KNIGHT default)
+  FKP_ENDFLAG = $08   ; FK_PRESET bit 3: one-shot flag set by the ending's blank-screen call (colours.s CEND), consumed and cleared by col_tmap
+  FKP_DISPLAY = $30   ; FK_PRESET bits 5+4: display settings (FPS 60, COLOURS); decision A1 = they do not mark CUSTOM
+FKID_COLBASE = 12 + FPS60   ; first COLOURS FAR id: +0 SPR (life start), +1 SPRF (intro), +2 TMAP, +3 STAGE, +4 READY, +5 GOVR
+COLPTR     = $BF70  ; per-bank pointer list (14 x 16-bit, index = section $C2) in stage-data banks 1, 2, 3
+; ---- v0.6.3 AIR LANCE (src/al_site.s; prototype quickstand-work/airlance-fix) -------------------------------
+; Render-only: Arthur's display-list entry ($0480+4n) is adjusted once per sprite tick while he throws in the air.
+FKID_ALANCE = 10      ; sprite engine hook bank 4 $803C (reuses the dead FAR id 10, old found tracking / FKID_SFOUND)
+AL_MODE  = $071E      ; OPTIONS field, bits 2-0 (bits 7-3 unused, 0). Free since v0.6.1 (FPS landing state), reserved for AIR LANCE in T1;
+                      ; cleared by cold RESET (0 = ALIGN = KNIGHT default), kept by warm reset like FK_SET/FK_PRESET.
+                      ; Reached by the OPTIONS code as FK_SET,x with opt_reg = AL_MODE-FK_SET ($4A).
+  AL_ALIGN  = 0       ; throw pose drawn ~10 px higher (feet on the tucked-jump line). KNIGHT and LEGEND default
+  ; 1 = HALF, 2 = EASE: reserved (prototype only, not built in v0.6.3); the handler treats them as ORIGINAL
+  AL_TUCKED = 3       ; keep drawing the tucked jump pose while throwing in the air
+  AL_ORIG   = 7       ; ORIGINAL (4-7 = original look). Set bits = original, like FK_SET
+AL_ST    = $071F      ; bit 7 = "airborne this tick": set by al_a12/al_a6 (FK ids 5/6, jump loop air steps), consumed by alance.
+                      ; Bits 6-0 unused (0). Not $04F0 bit 3 (stays set after a hit hop) and not $04C0-$04D3 (display list).
+; ---- v0.6.4 JUMP HEIGHT (src/al_site.s al_a12; hook = the existing jump rise/peak air-step site FK id 5) ------------------
+; Option field: AL_MODE ($071E) bit 3 (the OPTIONS row JUMP HEIGHT, mask AL_JHMASK; 0 = VARIABLE = KNIGHT default, 1 = ORIGINAL). Bits 2-0 stay AIR LANCE.
+AL_JHORIG = $08
+AL_JHMASK = $08

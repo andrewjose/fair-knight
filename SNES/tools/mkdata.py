@@ -9,9 +9,9 @@ L+=s('s_title','FAIR KNIGHT OPTIONS')
 L+=s('s_hint','X FOR FAIR KNIGHT OPTIONS',26)
 L+=s('s_help1','LEFT RIGHT CHANGE  A RESET',26)
 L+=s('s_help2','START RETURNS',26)
-labels=['PRESET','KNOCKBACK','CHEST HINTS','ENHANCED','BETTER ARMOR','WEAPON','EXIT']
+labels=['PRESET','KNOCKBACK','AIR CONTROL','JUMP HEIGHT','LADDER SAFETY','CHEST HINTS','ENHANCED','BETTER ARMOR','WEAPON','EXIT']
 for i,t in enumerate(labels): L+=s(f'l{i}',t,14)
-vals={'v_knight':'KNIGHT','v_legend':'LEGEND','v_orig':'ORIGINAL','v_custom':'CUSTOM','v_on':'ON','v_off':'OFF','v_coll':'COLLECT','v_drop':'DROP','v_blank':''}
+vals={'v_knight':'KNIGHT','v_legend':'LEGEND','v_orig':'ORIGINAL','v_custom':'CUSTOM','v_on':'ON','v_full':'FULL','v_var':'VARIABLE','v_off':'OFF','v_coll':'COLLECT','v_drop':'DROP','v_blank':''}
 for k,v in vals.items(): L+=s(k,v,8)
 D={
  'd_pk':('FAIR KNIGHT RECOMMENDED','SETTINGS'),
@@ -22,8 +22,14 @@ D={
  'd_k1':('ORIGINAL  A HIT THROWS','YOU BACK'),
  'd_c1':('SPARKLES SHOW WHERE','HIDDEN CHESTS APPEAR'),
  'd_c0':('ORIGINAL  NO CHEST HINTS',''),
- 'd_e1':('AIR CONTROL  LEDGE FALL','AND THROW CANCEL'),
- 'd_e0':('ORIGINAL JUMPS',''),
+ 'd_e1':('LEDGE JUMP AND THROW','CANCEL'),
+ 'd_e0':('ORIGINAL  NO LEDGE JUMP','OR THROW CANCEL'),
+ 'd_ar1':('FULL CONTROL IN THE AIR','WHILE YOU JUMP'),
+ 'd_ar0':('ORIGINAL  NO STEERING','AFTER YOU JUMP'),
+ 'd_j1':('RELEASE THE BUTTON EARLY','FOR A SHORTER JUMP'),
+ 'd_j0':('ORIGINAL  EVERY JUMP','IS THE SAME HEIGHT'),
+ 'd_l1':('SHORT PROTECTION WHEN YOU','CLIMB OFF A LADDER'),
+ 'd_l0':('ORIGINAL  NO PROTECTION','AT THE TOP OF LADDERS'),
  'd_a1':('ARMOR STEPS DOWN ONE LEVEL','FOR EACH HIT'),
  'd_a0':('ORIGINAL  ONE HIT TAKES','ALL OF YOUR ARMOR'),
  'd_w0':('ORIGINAL  A NEW WEAPON','REPLACES THE OLD ONE'),
@@ -32,22 +38,21 @@ D={
  'd_x':('PRESS START TO RETURN',''),
 }
 for k,(a,b) in D.items(): L+=s(k,a,26)+s(k+'b',b,26)
-rows=[['v_knight','v_legend','v_orig','v_custom'],['v_off','v_on','v_on','v_on'],['v_off','v_on','v_on','v_on'],['v_off','v_on','v_on','v_on'],['v_off','v_on','v_on','v_on'],['v_off','v_coll','v_drop','v_drop'],['v_blank']*4]
-descs=[['d_pk','d_pl','d_po','d_pc'],['d_k0','d_k1','d_k1','d_k1'],['d_c0','d_c1','d_c1','d_c1'],['d_e0','d_e1','d_e1','d_e1'],['d_a0','d_a1','d_a1','d_a1'],['d_w0','d_w1','d_w2','d_w2'],['d_x']*4]
+bl=['v_blank']*2
+rows=[['v_knight','v_legend','v_orig','v_custom'],['v_off','v_on']+bl,['v_full','v_off']+bl,['v_var','v_orig']+bl,['v_on','v_off']+bl,
+      ['v_off','v_on']+bl,['v_off','v_on']+bl,['v_off','v_on']+bl,['v_off','v_coll','v_drop','v_drop'],['v_blank']*4]
+descs=[['d_pk','d_pl','d_po','d_pc'],['d_k0','d_k1']+['d_x']*2,['d_ar1','d_ar0']+['d_x']*2,['d_j1','d_j0']+['d_x']*2,['d_l1','d_l0']+['d_x']*2,
+       ['d_c0','d_c1']+['d_x']*2,['d_e0','d_e1']+['d_x']*2,['d_a0','d_a1']+['d_x']*2,['d_w0','d_w1','d_w2','d_w2'],['d_x']*4]
 L+='nametab:\n'+''.join('        .word '+','.join(r)+'\n' for r in rows)
 L+='desctab:\n'+''.join('        .word '+','.join(r)+'\n' for r in descs)
 L+='lbltab: .word '+','.join(f'l{i}' for i in range(len(labels)))+'\n'
-L+='rowoff: .word '+','.join(f'(ROW0+{2*i})*64+LBLCOL*2' for i in range(len(labels)))+'\n'
+L+='rowoff: .word '+','.join(f'(ROW0+{i})*64+LBLCOL*2' for i in range(len(labels)))+'\n'
 L+='''; presets: the base's $1FF0-$1FF6 (chest hints, slow timer, better armor, enhanced,
 ; weapon, shield, 1-up fix; $FF = leave alone), then FK_SET (bit = original)
-.ifdef CLASSIC
-CH = 0
-.else
-CH = 1
-.endif
+CH = 1                                          ; chest hints on (single edition)
 pre_tab:
-        .byte CH, $FF, 1, 1, 1, $FF, $FF, 0            ; KNIGHT
-        .byte CH, $FF, 0, 1, 1, $FF, $FF, S_KNOCK      ; LEGEND
-        .byte 0,  0,   0, 0, 0, 0,   0,   S_KNOCK      ; ORIGINAL
+        .byte CH, $FF, 1, 1, 1, $FF, $FF, 0                ; KNIGHT: all help on
+        .byte CH, $FF, 0, 1, 1, $FF, $FF, S_KNOCK|S_LADO   ; LEGEND: original hits, ladder safety off
+        .byte 0,  0,   0, 0, 0, 0,   0,   S_KNOCK|S_AIROFF|S_JUMPO|S_LADO ; ORIGINAL
 '''
 open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','src','pagedata.s'),'w').write(L)

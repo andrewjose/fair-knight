@@ -8,6 +8,8 @@ Status tags: **confirmed** = checked at runtime (Genesis Plus GX + the Musashi r
 
 Session log
 - 2026-11-15: first session. Tooling, Arthur's record, hit routine, knockback table and mercy timer found; prototype 0 built and tested.
+- 2026-11 (v0.1-v0.5): options page, weapon drop, air control, ladder safety. See section 3.4.
+- 2026-12-21 (v0.6): JUMP HEIGHT; Classic edition and the unused secrets/spawn/endgame option bits removed; `$3AD22` and the options RAM block checked. See sections 3.2 and 3.4.
 
 ---
 
@@ -48,6 +50,10 @@ Confirmed in the emulator: same hit in stage 1; original, Arthur slides 80 px le
 | `+$18.w` | Gravity | static |
 | `+$1A.w` | X acceleration | static |
 | `+$24.l` | Animation pointer | static |
+| `+$11.b` | Armour index (jump table row) | confirmed |
+| `+$2C.b` / `+$2D.b` | Weapon / previous weapon (6 = Goddess Bracelet, ring shots) | confirmed |
+| `+$2E.b` / `+$2F.b` | Stage 0-4 / round 0-1 (`$6B70`: area = 2*stage+round) | confirmed |
+| `$32DC(A5)` | Held input (bit 0 right, 1 left, 5 jump = Genesis C), cleared by the hit handler | confirmed |
 | `$3318(A5)` = `$FFB318.w` | Mercy timer (frames) | confirmed |
 | `$3322(A5)` | Flicker phase counter | confirmed |
 | `$3326(A5)` | Saved sprite attributes during flicker | static |
@@ -64,7 +70,10 @@ Confirmed in the emulator: same hit in stage 1; original, Arthur slides 80 px le
 | `$8AD0-$8B38` | Hop physics per frame (vx += ax with sign clamp, vy += gravity with terminal clamp) | static |
 | `$8CA4-$8D42` | Landing → mercy: **`move.w #120,$3318(a5)` at `$8CBC`**, then per frame `subq #1`, flicker by toggling `+$0C` bit 15 every 2 frames; at 0 continue at `$84EE` | confirmed |
 | `$124B6` / `$12468` | Generic X/Y integration | confirmed |
-| `$3AD22` | A different hop table (other branch values ±`$120`/`$200`/`$100`/`$EE0`), **not** the normal-hit knockback; probably a special case (e.g. a hit while on a slope or a specific enemy). Untouched for now | static |
+| `$3AD22` | Tail of an enemy state routine (called by `bsr $3ACFA` at `$3A9AE`): sets Arthur vy `$0300` and vx ±`$120`/`$200`/`$100`/`$EE0` by the held direction when the direction input matches the enemy's saved flag. Player-input launch, **not** the damage hop; untouched. Never executed in v0.6 bot traces | static |
+| `$A16A`, table `$A202` | Death hop: vx `$01CC`, vy `$0400`, gravity `$FFC8`. Not touched by KNOCKBACK OFF (Arthur is dead) | static + traced |
+| `$8A72-$8B96` | Airborne routine (jump, fall, hit hop), once per frame; hook `$8AC6` | confirmed |
+| `$90A4`, `$9118`, `$902C` | Jump start (right, left, straight up): loads vx/vy/gravity/ax from the row `$9196 + 8*armour`: `0100 03C0 FFC8 0000` (bare), `01E6 0420 FFC8 0000` (armoured) | confirmed |
 
 ### 3.3 Prototype 0
 
@@ -76,21 +85,56 @@ Confirmed in the emulator: same hit in stage 1; original, Arthur slides 80 px le
 
 Patched MD5: `25e797699aef9689258a14c4b6341701`.
 
+### 3.4 Fair Knight build map (v0.6, ROM MD5 `9fa9bf960a2278cfe4cbe448b9c374ff`)
+
+Fixed hooks (every site is byte-asserted in `src/build.py`); all new code is in the expanded area from `$A0000` (2462 bytes; ROM is 1 MiB). Symbols: `docs/v0.6-evidence/fk-v0.6.sym` (`build.py ... --sym`).
+
+| Site | Bytes | Original | Replacement | Feature |
+|---|---|---|---|---|
+| `$8BA6` | 8 | `lea $8C58(pc),a0; move.w (a0)+,$14(a1)` | `jsr fk_kbtab; nop` | KNOCKBACK |
+| `$8CBC` | 6 | `move.w #120,$3318(a5)` | `jsr fk_mercy` | MERCY TIME |
+| `$2408` | 8 | `move #$2300,sr; bsr $2440` | `jsr fk_opt; nop` | options page (C on OPTION) |
+| `$1B600` | 10 | `move.b 11(a1),d0; jmp $13566` | `jmp fk_wdrop; nop; nop` | WEAPON DROP |
+| `$1AB1C` | 6 | `moveq #0,d0; movea.l $32CE(a5),a4` | `jmp fk_wpick` | WEAPON DROP landing |
+| `$8AC6` | 8 | `cmpi.l #$1219A,$24(a1)` | `jsr fk_air; nop` | **JUMP HEIGHT** + AIR CONTROL |
+| `$8F7C`, `$8F20` | 8 each | `move.l #$8596,$334C(a5)` | `jsr fk_ladder; nop` | LADDER SAFETY |
+
+New code addresses (v0.6): `fk_kbtab $A0000`, `fk_mercy $A0022`, `fk_wdrop $A003A`, `fk_wpick $A00B2`, `fk_air $A00D6` (226 bytes, `a_air $A014A`), `fk_ladder $A01B8`, menu rows table `$A01EA`, strings `$A0290`.
+
+Work RAM options block (cleared at boot; bits inverted, 1 = original behaviour; verified not overwritten by stages 0-3, 5 and continues, `docs/v0.6-evidence/t_store.txt`):
+
+| Address | Name | Meaning |
+|---|---|---|
+| `$FF5A00` | `FK_SET` | b0 knockback, b1 mercy, b2 weapon drop, b3 air control (b4-b7 unused) |
+| `$FF5A01` | `FK_PRESET` | 0 KNIGHT, 1 LEGEND, 2 ORIGINAL, bit 7 CUSTOM |
+| `$FF5A02` | `FK_SET2` | b0 ladder safety, **b1 jump height** (0 = VARIABLE) |
+| `$FF5A03` | `FK_CUR` | options page cursor |
+| `$FF5A04` | `FK_TMP` | scratch byte (weapon drop) |
+| `$FF5A06-09` | `FK_DROPOBJ` | item object relaunched by weapon drop |
+| `$FF5A0A` | `FK_JACT` | 1 while a player jump is rising (jump height) |
+
+Presets (`FK_SET`, `FK_SET2`): KNIGHT `00,00`, LEGEND `03,01`, ORIGINAL `FF,FF`.
+
+JUMP HEIGHT constants (`src/fk.inc`): `JMIN = 4*56`, `JCAP = $0180`; see `docs/JUMP-HEIGHT-technical.md`.
+
+Not built / removed: secrets, map, spawns, the Classic edition, the endgame aid (`docs/ENDGAME-AID-findings.md`), raft fix, QUICKSTAND, AIR LANCE, AIR CONTROL ASSIST.
+
 ## 4. Tooling (rebuild steps)
 
 ```
-apt-get install -y binutils-m68k-linux-gnu libretro-genesisplusgx
+apt-get install -y binutils-m68k-linux-gnu          # (device VM: apt-get download + dpkg -x, see RESUME.md)
 pip install --break-system-packages machine68k pillow numpy
+# libretro Genesis Plus GX built from GitHub master (the Ubuntu 1.7.4/1.7.5 core cannot load the 1.7.6 states): see RESUME.md
 ```
 - `lr.py` — minimal ctypes libretro frontend for `genesis_plus_gx_libretro.so`: `run(n,'RIGHT+A')`, `ram()` (68k byte order), `poke`, `save()`/`load()`, `shot()`. RetroPad A = jump, B = attack. One core per process.
 - `gtrace.py` — Musashi replay from a GPGX 1.7.6 savestate (registers at state offset 144404: D0-D7, A0-A7, PC, SR as little-endian u32). VDP/IO reads are stubbed; VBlank (level 6) is injected each frame. `run(mc, frames, watch=[(lo,hi)])` returns `(frame, pc, addr, width, value)` for RAM writes.
 - `dis68.sh START END` — `m68k-linux-gnu-objdump` over the ROM.
-- `build/build_proto.py` — byte-asserted patcher + checksum fix.
+- `tools/build_proto.py` — prototype-0 byte-asserted patcher + checksum fix (the real build is `src/build.py`).
 - States: `st_play.bin` (stage 1, control just given), `st_hit.bin` (3 frames before the first hit when idle), `st_land.bin`.
 
 ## 5. Next
 
-- Check what triggers the `$3AD22` hop and whether it also needs neutralising.
-- The game already has an OPTION screen (difficulty Practice/Professional etc.): map it, then add Fair Knight rows there.
-- Weapon variable and pickup, spawn routine, the armor/gold-armor system, timer, magic.
-- Free space: the cart is 640 KiB; expanding to 1 MiB gives plenty of room. Save build: SRAM header block at `$1B0`.
+- (done v0.6) `$3AD22` checked: enemy launch driven by the player's direction input, left alone.
+- (done) The OPTION screen has the FAIR KNIGHT page (v0.1-v0.6).
+- Endgame: find the "Bracelet needed to enter Lucifer's chamber" gate (see `docs/ENDGAME-AID-findings.md`), then decide whether an aid is needed.
+- Free space: the cart is 1 MiB (about 382 KiB free from `$A099E`). Save build: SRAM header block at `$1B0` (no SRAM used).

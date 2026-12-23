@@ -2,6 +2,21 @@
 
 Base: Ghosts'n Goblins (USA, Europe) (GB Compatible).gbc, MD5 9b846e9a4eb6b80cdbc8e6c82f2b9e9e, CRC32 AE024C23. Patches: IPS and BPS in each build folder. Source and tooling: the combined Fair Knight repo (`GBC/`).
 
+## v0.12 - jump height, sparkles only, one edition (MD5 04926db396ce58c7991b0cc18473e749)
+- **Player:**
+  - **JUMP HEIGHT** (new row "JUMP HT"): VARIABLE lets go of A while rising to cut the jump (hold A = full jump as before, tap = hop of about 18-25 px). ORIGINAL = the vanilla fixed jump. Defaults (maintainer): VARIABLE in KNIGHT and LEGEND (and at cold boot), ORIGINAL in the ORIGINAL preset.
+  - **Secrets list and MAP removed.** The READY screen no longer lists secrets. The SECRETS row is now SPARKLES ON/OFF (the "+" markers on unfound hidden items stay): ON in KNIGHT, OFF in LEGEND and ORIGINAL.
+  - **One edition.** The Classic edition and `--classic` are gone.
+  - Options page: 13 rows (rows 2-14), description at rows 15-16, help at row 17.
+  - AIR LANCE is not built; the vanilla air-throw dip was measured (see Technical).
+- **Engineer:** The jump is a 40-entry table of per-frame movement, symmetric (rise mirrors fall). Releasing A while rising jumps the table index to its mirror, so Arthur retraces his climb and lands at the same height; the game's own floor check ends the fall. Secrets list/MAP code and the Classic build switch were deleted; the sparkle markers need the "found" list, so that stayed and now resets on a new stage from the sparkle routine instead of the READY hook.
+- **Technical:**
+  - Hook 0:`$31E7` `F0 A9 3C` -> `call h_jv`; `h_jv` at 0:`$00D7` (41 B, bank 0 gap now full). Rule: jump state `$FFA5`=3, `FK_SET2` bit 0 clear, 5 <= idx <= 16, `[$C0E0]` bit 0 clear -> idx = 39 - idx, else idx + 1. `FK_SET2` bit 0 = `S2_JUMP` (1 = ORIGINAL), bit 1 = `S2_SPK` (1 = sparkles OFF), bits 2/3 QS/CAM unchanged. `pre_set2` = `$00`, `$02`, `$0F`.
+  - Removed: hook 3E:`$4596` + `T_rdy`, `h_rdy`, `sec_nm`, `s_secr`, `s_of`, MAP value and `@sec` menu code, `FK_T` (`$DF09`), `.if CLASSIC` blocks, `--classic`/preprocessor use (preprocessor left in build.py, harmless), `t_classic.py`, `t_secmenu.py`, `t_menu10.py`, `secrets_extract.py`, `secrets.csv` (moved to `tools/archived/`). Kept: hooks 0:`$05A6` (`T_spk`) and 1:`$7997` (`T_sfnd`), `h_sfnd`, `h_spk`, `spk_gfx`, `g_spk` (VRAM tile `$6F`), `sec_tab` and helpers, RAM `FK_STG` `$DF0B`, `FK_FC` `$DF0C`, `FK_FND` `$DF10-$DF17`, `FK_MS` `$DF20-$DF29`. The found-bit clear moved from `h_rdy` into the start of `h_spk` (stage index `[$C0AD]` vs `FK_STG`).
+  - FKB code `$4000-$48B7`; bank 0: `$3DF7` block ends at `$3FEE` (`T_rdy` gone, 17 bytes free to `$3FFF`), `$00BE-$00FF` full.
+  - Air-throw dip, clean ROM (also identical in v0.12): Arthur's sprites, jump vs jump+throw at the same frame: frames 5-9 of the jump top +3 px / feet +4 px lower; frames 10-15 top +4 / feet +2; then back to equal. Evidence: `docs/v0.12-evidence/` (PNGs + per-frame tables). Not fixed (AIR LANCE not built).
+  - Tests: `t_jump.py` (hold A identical to clean, ORIGINAL bit and ORIGINAL preset identical in 7 scenarios, VARIABLE tap arcs 25/29/36 px peak, landing Y = start Y), `t_menu12.py` (13 rows, every row toggles, presets, EXIT), `t_spk12.py` (sparkles ON 1188 frames / OFF 0 / clean 0 in stage 2, options survive stages 1-3, found list cleared on new stage). Regression results: see RESUME.md.
+
 ## v0.11 — Red Arremer glitch fix, gentler camera (standard MD5 45bf9714fc82c75079a82274f30d34e3, Classic MD5 ac50e55c5a7bf97a32d30f85fbbcf7b7)
 - **Player:**
   - **Red Arremer glitch fixed.** Hitting a Red Arremer made scraps of random sprites appear across the top of the screen and in the ground for a moment. This happened in every Fair Knight GBC version and with every option, including Classic and ORIGINAL; the unmodified game never does it. It's gone now.
