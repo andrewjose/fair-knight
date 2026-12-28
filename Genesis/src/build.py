@@ -9,6 +9,8 @@ FK_BASE=0x0A0000; ROM_SIZE=0x100000
 # site section -> (address, original bytes that must be there, hex)
 SITES={
  's8ba6': (0x8BA6, '41fa00b033580014'),
+ 's8bba': (0x8BBA, '337c0060000a'),
+ 's8c42': (0x8C42, '137c00010011137c00010012'),
  's8cbc': (0x8CBC, '3b7c00783318'),
  's2408': (0x2408, '46fc230061000032'),
  's1b600': (0x1B600, '1029000b4ef900013566'),

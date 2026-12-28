@@ -51,7 +51,7 @@ The last table lines: `TOTAL: PASS n FAIL n KNOWN n SKIP n PENDING n`.
 ## Quick vs full
 * NES quick (default build, ~5 min wall on 4 cores): OPTIONS rows, AIR LANCE row, boot, persistence, warm reset, ending (frame 1776), F1 options-clobber repro, QUICKSTAND vs clean (rv_qs), ladder, hit, JUMP HEIGHT hold == v0.6.3 (`nes_jh_hold_def`).
 * NES full adds (v0.6.4): JUMP HEIGHT tests (`nes_jh_*`: tap arcs 14/21/27/32 px, ORIGINAL bit == clean ROM, OPTIONS row OCR x4 builds, options survive stage 2/3) and `nes_par_al_*` (v0.6.3 vs v0.6.4 lockstep with JUMP HEIGHT ORIGINAL); also `--fps --colours` (playtest build) twins of all of those, all six builds boot/warm-reset, 5 F1 variants, palette checks, power-on RAM seeds, logic-RAM parity ON/OFF, raft respawn (needs the no-fix control builds, built from `NES/src` + `nes/src-nf-overlay`), stack watch (default + fps/colours).
-* GBC quick: 14 tests (~1 min), full +8. Genesis quick: 9 tests (~1 min), full +2.
+* GBC quick: 14 tests (~1 min), full +8. Genesis quick: 10 tests (~1 min), full +2.
 
 ## Add a test
 1. Put the script next to the platform's other tests (GBC/Genesis: their `tools/`; NES: copy into `nes/bench/<dir>`; NES tests run with cwd = that bench dir, ROMs as `x.nes xfpscolours.nes clean.nes q_x.nes nf.nes ...` and `../b/`).

@@ -1832,8 +1832,8 @@
    ]
   },
   "genesis": {
-   "title": "Genesis (v0.6, build.py + m68k binutils, libretro Genesis Plus GX master core)",
-   "version": "0.6",
+   "title": "Genesis (v0.7, build.py + m68k binutils, libretro Genesis Plus GX master core)",
+   "version": "0.7",
    "clean": {
     "md5": "c61ff4bcdf10813c74f36ab57e29f646",
     "candidates": [
@@ -1861,9 +1861,9 @@
    "builds": {
     "rom": {
      "ext": "md",
-     "md5": "9fa9bf960a2278cfe4cbe448b9c374ff",
+     "md5": "9c4a5badfb518c004daf63cdbb766c12",
      "prebuilt": [
-      "Genesis/builds/Fair Knight Genesis v0.6 - jump height/Ghouls 'n Ghosts (USA, Europe) [Fair Knight Genesis v0.6].md"
+      "Genesis/builds/Fair Knight Genesis v0.7 - armor step-down/Ghouls 'n Ghosts (USA, Europe) [Fair Knight Genesis v0.7].md"
      ],
      "newest_glob": "Genesis/builds/*/*.md",
      "note": "Fallback when the pinned delivered ROM is missing: newest .md under Genesis/builds (MD5 then only reported). When a newer Genesis version is built, update md5/prebuilt here (and tools/gen_expected.py)."
@@ -1896,7 +1896,7 @@
      "cmd": "python3 {tools}/t_menu6.py {rom} {out}/gen_menu6.png",
      "est_s": 3,
      "timeout_s": 900,
-     "desc": "v0.6 options page (8 rows): every row toggles the right bit, presets, reset, wrap, EXIT, overscan",
+     "desc": "v0.7 options page (9 rows): every row toggles the right bit, presets, reset, wrap, EXIT, overscan",
      "pass": [
       {
        "re": "^RESULT: PASS",
@@ -2008,6 +2008,23 @@
      "pass": [
       {
        "re": "0 frames differ",
+       "min": 1
+      }
+     ]
+    },
+    {
+     "id": "gen_armor",
+     "set": "quick",
+     "builds": [
+      "rom"
+     ],
+     "cmd": "python3 {tools}/t_armor.py {rom} {out}/gen_armor",
+     "est_s": 60,
+     "timeout_s": 900,
+     "desc": "BETTER ARMOR: gold -> steel -> boxers -> death with it on, gold -> boxers with it off, ORIGINAL == clean in gold, charge state, duck, regained gold, weapon pickup",
+     "pass": [
+      {
+       "re": "^RESULT: PASS",
        "min": 1
       }
      ]

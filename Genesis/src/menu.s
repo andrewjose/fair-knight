@@ -14,7 +14,7 @@
         .equ PAL_HEAD,  0x4000          | cyan (the game's option headings)
         .equ PAL_VAL,   0x0000          | orange (selected value)
         .equ PAL_DIM,   0x2000          | brown (unselected)
-        .equ ROW0,      5               | first option row
+        .equ ROW0,      4               | first option row (9 rows, every second line: 4-20)
         .equ VALCOL,    23
 
 | ---- hook in the OPTION screen loop (replaces "move #$2300,sr / bsr $2440" at $2408) -----------
@@ -119,8 +119,8 @@ apply_preset:
         move.b  1(a0,d0.w),FK_SET2
         rts
 | KNIGHT, LEGEND, ORIGINAL: FK_SET, FK_SET2 (1 = original behaviour)
-| LEGEND: original knockback and mercy and ladders; weapon drop, air control and variable jump on
-presets: .byte 0x00,0x00, 0x03,0x01, 0xFF,0xFF
+| LEGEND: original knockback, mercy, ladders and armour loss; weapon drop, air control and variable jump on
+presets: .byte 0x00,0x00, 0x03,0x05, 0xFF,0xFF
 
 | ---- drawing ---------------------------------------------------------------------------------------
 cls:    move.l  #0x40000003,VDP_CTRL    | clear plane A rows 0-27 (64 cells each)
@@ -203,7 +203,7 @@ dr_row: move.w  d5,d0
         addq.w  #1,d5
         cmp.w   #NROWS,d5
         blo     dr_row
-        move.w  #21,d0                  | description of the highlighted row
+        move.w  #22,d0                  | description of the highlighted row
         moveq   #1,d1
         bsr     at
         moveq   #0,d0
@@ -215,14 +215,14 @@ dr_row: move.w  d5,d0
         move.w  #PAL_VAL,d3
         moveq   #38,d1
         bsr     puts
-        move.w  #23,d0                  | help lines (kept clear of the bottom overscan)
+        move.w  #24,d0                  | help lines (last text pixel row 207 of 224: 16 px clear at the bottom, like the title at the top)
         moveq   #1,d1
         bsr     at
         lea     s_help1(pc),a0
         move.w  #PAL_HEAD,d3
         moveq   #38,d1
         bsr     puts
-        move.w  #24,d0
+        move.w  #25,d0
         moveq   #1,d1
         bsr     at
         lea     s_help2(pc),a0

@@ -23,6 +23,48 @@ fk_mercy:
         move.w  #240,0x3318(a5)
 1:      rts
 
+| ---- BETTER ARMOR (armour step-down). Arthur's record (a1): +$10 = spare hits (1 with any armour, 0 in
+| boxers; the contact routine $110C6 subtracts 1 and a negative result is death), +$11 = form (1 normal,
+| 2 gold), +$12 = tier (1 boxers, 2 steel, 3 gold; frames = tier*22 + pose, one palette for all tiers).
+| The original hit handler always ends in boxers. With the option on a hit in GOLD ends in STEEL: tier 2,
+| form 1, and the spare hit is given back. Steel -> boxers and boxers -> death are the original paths.
+|
+| fk_armhop replaces "move.w #96,10(a1)" at $8BBA (hit animation: frame 96 = boxers thrown back). The tier
+| byte is still the old one here (it is written at $8C42, after the armour pieces are spawned from it).
+        .globl fk_armhop, fk_armset
+fk_armhop:
+        move.w  #96,10(a1)
+        btst    #FKB_ARMOR,FK_SET2
+        bne.s   1f
+        cmpi.b  #TIER_GOLD,0x12(a1)
+        bne.s   1f
+        move.w  #FR_STEELHOP,10(a1)     | recoil drawn in steel armour
+1:      rts
+
+| fk_armset replaces "move.b #1,$11(a1) / move.b #1,$12(a1)" at $8C42 (last part of the hit handler).
+| The handler has just cleared $3344(a5) (gold magic enabled) and hidden the meter ($FFF72E = $8000). The
+| rest of the charge state is cleared too, to what its init routine $7328 starts from: phase $6530(a5),
+| level $6535, draining $6536, and the flash/release flags $3345-$3348.
+fk_armset:
+        btst    #FKB_ARMOR,FK_SET2
+        bne.s   1f
+        cmpi.b  #TIER_GOLD,0x12(a1)
+        bne.s   1f
+        move.b  #1,0x10(a1)             | steel armour takes one more hit
+        move.b  #1,0x11(a1)
+        move.b  #TIER_STEEL,0x12(a1)
+        clr.b   0x6530(a5)
+        clr.b   0x6535(a5)
+        clr.b   0x6536(a5)
+        clr.b   0x3345(a5)
+        clr.b   0x3346(a5)
+        clr.b   0x3347(a5)
+        clr.b   0x3348(a5)
+        rts
+1:      move.b  #1,0x11(a1)             | original: boxers
+        move.b  #TIER_BOXER,0x12(a1)
+        rts
+
 | ---- WEAPON DROP: replaces "move.b 11(a1),d0 / jmp $13566" at $1B600 (weapon item touched).
 | a1 = the item object being collected, a5 = $FF8000. $13566 swaps Arthur's weapon (+$2C) and saves
 | the old one in +$2D. Fair Knight keeps the item object alive, turns it into the OLD weapon and
@@ -75,7 +117,7 @@ fk_wpick:
 | (jumps, falls and the hit hop all run it, once per frame, before the physics step). Two features:
 |
 | JUMP HEIGHT VARIABLE (FKB_JUMP = 0). Arthur's jump is "vertical speed + gravity": the takeoff speed is
-| the word at $9198 + 8*armour(+$11) ($03C0 bare, $0420 armoured), gravity is -$38 per frame, so a full jump
+| the word at $9198 + 8*form(+$11) ($03C0 old man, $0420 boxers/steel/gold), gravity is -$38 per frame, so a full jump
 | rises about 41 px in 19 frames. When the jump button (bit 5 of the held-input byte $32DC) is released
 | while Arthur is still rising, the rise speed is capped at JCAP ($0180 = 1.5 px/frame) once the first
 | JMIN/56 = 4 frames are over (a tap climbs about 22 px of the 40 px full jump). The cap only ever lowers the speed, so a held

@@ -11,6 +11,8 @@ Session log
 - 2026-11 (v0.1-v0.5): options page, weapon drop, air control, ladder safety. See section 3.4.
 - 2026-12-21 (v0.6): JUMP HEIGHT; Classic edition and the unused secrets/spawn/endgame option bits removed; `$3AD22` and the options RAM block checked. See sections 3.2 and 3.4.
 
+- 2026-12-28 (v0.7): BETTER ARMOR (armour step-down); armour tier byte is `+$12`, not `+$11`. See 3.1, 3.2 and 3.4.
+
 ---
 
 ## 1. Plain-language summary
@@ -50,7 +52,11 @@ Confirmed in the emulator: same hit in stage 1; original, Arthur slides 80 px le
 | `+$18.w` | Gravity | static |
 | `+$1A.w` | X acceleration | static |
 | `+$24.l` | Animation pointer | static |
-| `+$11.b` | Armour index (jump table row) | confirmed |
+| `+$10.b` | Spare hits: 1 in any armour, 0 in boxers; contact `$110C6` subtracts 1, negative = death | confirmed |
+| `+$11.b` | Form: 0 old man/drowned, 1 boxers and steel, 2 gold; bit 2 = duck (jump table row) | confirmed (1, 2) |
+| `+$12.b` | **Armour tier**: 0 old man, 1 boxers, 2 steel, 3 gold; animation frames = tier*22 + pose | confirmed |
+| `+$0A.w` / `+$0E.b` | Animation frame / step (22-43 boxers, 44-65 steel, 66-87 gold, 88-95 duck, 96 hit, 97-106 death) | confirmed |
+| `$3344(A5)` | Gold magic enabled; `$3345-$3348` charge flags; `$6530/$6535/$6536(A5)` charge phase / level (16 = full) / draining | confirmed (`$3344`, level) |
 | `+$2C.b` / `+$2D.b` | Weapon / previous weapon (6 = Goddess Bracelet, ring shots) | confirmed |
 | `+$2E.b` / `+$2F.b` | Stage 0-4 / round 0-1 (`$6B70`: area = 2*stage+round) | confirmed |
 | `$32DC(A5)` | Held input (bit 0 right, 1 left, 5 jump = Genesis C), cleared by the hit handler | confirmed |
@@ -73,7 +79,11 @@ Confirmed in the emulator: same hit in stage 1; original, Arthur slides 80 px le
 | `$3AD22` | Tail of an enemy state routine (called by `bsr $3ACFA` at `$3A9AE`): sets Arthur vy `$0300` and vx ±`$120`/`$200`/`$100`/`$EE0` by the held direction when the direction input matches the enemy's saved flag. Player-input launch, **not** the damage hop; untouched. Never executed in v0.6 bot traces | static |
 | `$A16A`, table `$A202` | Death hop: vx `$01CC`, vy `$0400`, gravity `$FFC8`. Not touched by KNOCKBACK OFF (Arthur is dead) | static + traced |
 | `$8A72-$8B96` | Airborne routine (jump, fall, hit hop), once per frame; hook `$8AC6` | confirmed |
-| `$90A4`, `$9118`, `$902C` | Jump start (right, left, straight up): loads vx/vy/gravity/ax from the row `$9196 + 8*armour`: `0100 03C0 FFC8 0000` (bare), `01E6 0420 FFC8 0000` (armoured) | confirmed |
+| `$90A4`, `$9118`, `$902C` | Jump start (right, left, straight up): loads vx/vy/gravity/ax from the row `$9196 + 8*form(+$11)`: `0100 03C0 FFC8 0000` (form 0, old man), `01E6 0420 FFC8 0000` (forms 1 and 2: boxers, steel, gold) | confirmed |
+| `$A864` / `$A116` | Gold pickup / steel pickup (from item handler `$1A544`) | `$A864` run in t_armor; `$A116` static |
+| `$126A8` / `$923E` | Stage start and respawn (gold stays, everything else becomes steel) / stage end (boxers become steel) | `$126A8` confirmed; `$923E` static |
+| `$A3D8` / `$9F54` | Magician curse: duck (with armour) / old man (boxers) | `$A3D8` run in t_armor; `$9F54` static |
+| `$7316` | Magic charge state machine (init `$7328`) | confirmed |
 
 ### 3.3 Prototype 0
 
@@ -85,13 +95,15 @@ Confirmed in the emulator: same hit in stage 1; original, Arthur slides 80 px le
 
 Patched MD5: `25e797699aef9689258a14c4b6341701`.
 
-### 3.4 Fair Knight build map (v0.6, ROM MD5 `9fa9bf960a2278cfe4cbe448b9c374ff`)
+### 3.4 Fair Knight build map (v0.7, ROM MD5 `9c4a5badfb518c004daf63cdbb766c12`)
 
-Fixed hooks (every site is byte-asserted in `src/build.py`); all new code is in the expanded area from `$A0000` (2462 bytes; ROM is 1 MiB). Symbols: `docs/v0.6-evidence/fk-v0.6.sym` (`build.py ... --sym`).
+Fixed hooks (every site is byte-asserted in `src/build.py`); all new code is in the expanded area from `$A0000` (2680 bytes; ROM is 1 MiB). Symbols: `docs/v0.7-evidence/fk-v0.7.sym` (`build.py ... --sym`).
 
 | Site | Bytes | Original | Replacement | Feature |
 |---|---|---|---|---|
 | `$8BA6` | 8 | `lea $8C58(pc),a0; move.w (a0)+,$14(a1)` | `jsr fk_kbtab; nop` | KNOCKBACK |
+| `$8BBA` | 6 | `move.w #96,$0A(a1)` | `jsr fk_armhop` | **BETTER ARMOR** (recoil frame) |
+| `$8C42` | 12 | `move.b #1,$11(a1); move.b #1,$12(a1)` | `jsr fk_armset; nop x3` | **BETTER ARMOR** (tier after a hit) |
 | `$8CBC` | 6 | `move.w #120,$3318(a5)` | `jsr fk_mercy` | MERCY TIME |
 | `$2408` | 8 | `move #$2300,sr; bsr $2440` | `jsr fk_opt; nop` | options page (C on OPTION) |
 | `$1B600` | 10 | `move.b 11(a1),d0; jmp $13566` | `jmp fk_wdrop; nop; nop` | WEAPON DROP |
@@ -99,7 +111,7 @@ Fixed hooks (every site is byte-asserted in `src/build.py`); all new code is in 
 | `$8AC6` | 8 | `cmpi.l #$1219A,$24(a1)` | `jsr fk_air; nop` | **JUMP HEIGHT** + AIR CONTROL |
 | `$8F7C`, `$8F20` | 8 each | `move.l #$8596,$334C(a5)` | `jsr fk_ladder; nop` | LADDER SAFETY |
 
-New code addresses (v0.6): `fk_kbtab $A0000`, `fk_mercy $A0022`, `fk_wdrop $A003A`, `fk_wpick $A00B2`, `fk_air $A00D6` (226 bytes, `a_air $A014A`), `fk_ladder $A01B8`, menu rows table `$A01EA`, strings `$A0290`.
+New code addresses (v0.7): `fk_kbtab $A0000`, `fk_mercy $A0022`, `fk_armhop $A003A`, `fk_armset $A005A`, `fk_wdrop $A00AA`, `fk_wpick $A0122`, `fk_air $A0146` (226 bytes, `a_air $A01BA`), `fk_ladder $A0228`, menu rows table `$A025A`, strings `$A0314`.
 
 Work RAM options block (cleared at boot; bits inverted, 1 = original behaviour; verified not overwritten by stages 0-3, 5 and continues, `docs/v0.6-evidence/t_store.txt`):
 
@@ -107,13 +119,13 @@ Work RAM options block (cleared at boot; bits inverted, 1 = original behaviour; 
 |---|---|---|
 | `$FF5A00` | `FK_SET` | b0 knockback, b1 mercy, b2 weapon drop, b3 air control (b4-b7 unused) |
 | `$FF5A01` | `FK_PRESET` | 0 KNIGHT, 1 LEGEND, 2 ORIGINAL, bit 7 CUSTOM |
-| `$FF5A02` | `FK_SET2` | b0 ladder safety, **b1 jump height** (0 = VARIABLE) |
+| `$FF5A02` | `FK_SET2` | b0 ladder safety, b1 jump height (0 = VARIABLE), **b2 better armor** (0 = ON); b3-b7 unused |
 | `$FF5A03` | `FK_CUR` | options page cursor |
 | `$FF5A04` | `FK_TMP` | scratch byte (weapon drop) |
 | `$FF5A06-09` | `FK_DROPOBJ` | item object relaunched by weapon drop |
 | `$FF5A0A` | `FK_JACT` | 1 while a player jump is rising (jump height) |
 
-Presets (`FK_SET`, `FK_SET2`): KNIGHT `00,00`, LEGEND `03,01`, ORIGINAL `FF,FF`.
+Presets (`FK_SET`, `FK_SET2`): KNIGHT `00,00`, LEGEND `03,05`, ORIGINAL `FF,FF`.
 
 JUMP HEIGHT constants (`src/fk.inc`): `JMIN = 4*56`, `JCAP = $0180`; see `docs/JUMP-HEIGHT-technical.md`.
 
@@ -137,4 +149,4 @@ pip install --break-system-packages machine68k pillow numpy
 - (done v0.6) `$3AD22` checked: enemy launch driven by the player's direction input, left alone.
 - (done) The OPTION screen has the FAIR KNIGHT page (v0.1-v0.6).
 - Endgame: find the "Bracelet needed to enter Lucifer's chamber" gate (see `docs/ENDGAME-AID-findings.md`), then decide whether an aid is needed.
-- Free space: the cart is 1 MiB (about 382 KiB free from `$A099E`). Save build: SRAM header block at `$1B0` (no SRAM used).
+- Free space: the cart is 1 MiB (about 382 KiB free from `$A0A78`). Save build: SRAM header block at `$1B0` (no SRAM used).

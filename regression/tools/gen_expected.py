@@ -164,13 +164,14 @@ def gg(id, set_, cmd, est, pass_, desc, **kw):
     return T(id, "genesis", set_, ["rom"] + (["clean"] if "{clean}" in cmd else []), cmd, est, 900, None, pass_, desc=desc, **kw)
 gen = [
  gg("gen_core", "quick", "python3 {tools}/t_core.py {rom}", 26, [P(r"ORIGINAL vs clean, (idle 600|bot 3000|tapbot 3000) frames: 0 frames differ", 3)], "ORIGINAL == clean ROM RAM every frame (idle/bot/tapbot) + knockback/mercy table"),
- gg("gen_menu6", "quick", "python3 {tools}/t_menu6.py {rom} {out}/gen_menu6.png", 3, [P(r"^RESULT: PASS")], "v0.6 options page (8 rows): every row toggles the right bit, presets, reset, wrap, EXIT, overscan"),
+ gg("gen_menu6", "quick", "python3 {tools}/t_menu6.py {rom} {out}/gen_menu6.png", 3, [P(r"^RESULT: PASS")], "v0.7 options page (9 rows): every row toggles the right bit, presets, reset, wrap, EXIT, overscan"),
  gg("gen_air", "quick", "python3 {tools}/t_air.py {rom} {out}/gen_air.png", 4, [P(r"clean: .* \| OFF: .* \| FULL:", 4)], "AIR CONTROL: the OFF column must equal the clean column (checked via 'pairs')"),
  gg("gen_ladder", "quick", "python3 {tools}/t_ladder.py {rom}", 3, [P(r"LADDER ON: invincible"), P(r"LADDER OFF: invincible")], "ladder safety ON/OFF both run (numbers in the log)"),
  gg("gen_cont", "quick", "python3 {tools}/t_cont.py {rom} 3", 15, [P(r"done after \d+ frames; 3 continue screens")], "three CONTINUE screens"),
  gg("gen_jump", "quick", "python3 {tools}/t_jump.py {rom} {out}/gen_jump_evidence.txt", 8, [P(r"^RESULT: PASS")], "JUMP HEIGHT: ORIGINAL == clean, VARIABLE full hold == clean, taps shorter"),
  gg("gen_wdrop2", "quick", "python3 {tools}/t_wdrop2.py {rom} FF {out}/gen_wdrop2.png", 3, [P(r"final item x \d+ arthur x \d+")], "weapon pickup with ORIGINAL settings runs"),
  gg("gen_parity_wd", "quick", "python3 {tools}/t_parity_wd.py {rom} {clean}", 3, [P(r"0 frames differ")], "ORIGINAL == clean across the weapon pickup"),
+ gg("gen_armor", "quick", "python3 {tools}/t_armor.py {rom} {out}/gen_armor", 60, [P(r"^RESULT: PASS")], "BETTER ARMOR: gold -> steel -> boxers -> death with it on, gold -> boxers with it off, ORIGINAL == clean in gold, charge state, duck, regained gold, weapon pickup"),
  gg("gen_store", "quick", "python3 {tools}/t_store.py {rom}", 27, [P(r"^RESULT: PASS")], "options-storage canary: FK block $FF5A00-0F never overwritten in stages 0,1,2,3,5 + CONTINUE loop"),
  gg("gen_store_long", "full", "python3 {tools}/t_store.py {rom} 12000", 110, [P(r"^RESULT: PASS")], "same canary, 12000 frames per stage"),
  gg("gen_trace_velocity", "full", "python3 {tools}/t_trace_velocity.py {rom} 3000", 60, [P(r"pc~[0-9A-F]+ \+\$1[46]")], "machine68k write trace of Arthur X/Y velocity (smoke: runs and traces; needs machine68k)", needs_py=["machine68k"]),
@@ -212,12 +213,12 @@ doc = {
       "Other GBC tools (t_dip, t_rise, t_run, t_cam*, t_secrets, t_stage...) are measurement/helper scripts, not regression tests."]
   },
   "genesis": {
-    "title": "Genesis (v0.6, build.py + m68k binutils, libretro Genesis Plus GX master core)", "version": "0.6",
+    "title": "Genesis (v0.7, build.py + m68k binutils, libretro Genesis Plus GX master core)", "version": "0.7",
     "clean": {"md5": "c61ff4bcdf10813c74f36ab57e29f646", "candidates": ["Genesis/tools/gng.md"]},
     "builder": {"kind": "genesis", "cwd": "Genesis", "cmd": "python3 src/build.py tools/gng.md {out}", "needs": ["m68k-linux-gnu-as", "m68k-linux-gnu-ld", "m68k-linux-gnu-objcopy", "m68k-linux-gnu-nm"]},
     "tools": "Genesis/tools", "default_build": "rom",
     "core": {"env": "FK_GPGX", "vendored": "regression/vendor/genesis_plus_gx_libretro.so", "source": "libretro/Genesis-Plus-GX master 51348f6 (2026-11-25), built with make -f Makefile.libretro"},
-    "builds": {"rom": {"ext": "md", "md5": "9fa9bf960a2278cfe4cbe448b9c374ff", "prebuilt": ["Genesis/builds/Fair Knight Genesis v0.6 - jump height/Ghouls 'n Ghosts (USA, Europe) [Fair Knight Genesis v0.6].md"], "newest_glob": "Genesis/builds/*/*.md", "note": "Fallback when the pinned delivered ROM is missing: newest .md under Genesis/builds (MD5 then only reported). When a newer Genesis version is built, update md5/prebuilt here (and tools/gen_expected.py)."}},
+    "builds": {"rom": {"ext": "md", "md5": "9c4a5badfb518c004daf63cdbb766c12", "prebuilt": ["Genesis/builds/Fair Knight Genesis v0.7 - armor step-down/Ghouls 'n Ghosts (USA, Europe) [Fair Knight Genesis v0.7].md"], "newest_glob": "Genesis/builds/*/*.md", "note": "Fallback when the pinned delivered ROM is missing: newest .md under Genesis/builds (MD5 then only reported). When a newer Genesis version is built, update md5/prebuilt here (and tools/gen_expected.py)."}},
     "tests": gen,
     "known_issues": [
       "The Ubuntu libretro-genesisplusgx package (1.7.4/1.7.5) CANNOT run the saved states (st_*.bin are 1.7.6 format); the vendored master build is required.",

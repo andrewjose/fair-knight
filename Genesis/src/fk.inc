@@ -15,7 +15,13 @@
 | FK_SET2 bits
         .equ FKB_LADDER, 0            | 0: ladder safety
         .equ FKB_JUMP,   1            | 0: JUMP HEIGHT VARIABLE (release the jump button to cut the jump), 1: ORIGINAL
+        .equ FKB_ARMOR,  2            | 0: BETTER ARMOR ON (gold armour steps down to steel, not to boxers), 1: original
         .equ FK_JACT,    FK_RAM+10    | byte: 1 while a player jump is rising (set on its first airborne frame, cleared at the apex)
+| Arthur's armour tier (+$12 of his record): 0 old man (magician curse), 1 boxers, 2 steel, 3 gold
+        .equ TIER_BOXER, 1
+        .equ TIER_STEEL, 2
+        .equ TIER_GOLD,  3
+        .equ FR_STEELHOP, 2*22+6      | animation frame 50: steel armour, leap pose (frames = 22 per tier + pose)
 | JUMP HEIGHT tuning (8.8 fixed point px/frame, vertical speed, up is positive)
         .equ JMIN,       4*56         | the first 4 frames of a jump can never be cut (gravity is 56/frame)
         .equ JCAP,       0x0180       | after a cut the rise speed is capped at 1.5 px/frame (about 5 px more climb)

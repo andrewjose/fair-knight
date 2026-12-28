@@ -2,7 +2,25 @@
 
 Source ROM: `Ghouls 'n Ghosts (USA, Europe).md`, 655,360 bytes,
 MD5 `c61ff4bcdf10813c74f36ab57e29f646`, CRC32 `4f2561d5`.
-Source and tooling are in the combined Fair Knight repo (`Genesis/`); there is no separate Genesis repo.
+The port is in the public repo andrewjose/fair-knight (v0.6 pushed 2026-12-23 as 1968977; v0.7 not committed yet).
+
+## v0.7 — armor step-down (BETTER ARMOR)
+
+ROM MD5 `9c4a5badfb518c004daf63cdbb766c12` (1,048,576 bytes). Build: `python3 src/build.py tools/gng.md OUT.md`.
+
+### Plain-language overview
+- **BETTER ARMOR: ON** (new option). A hit in gold armor leaves you in steel armor instead of your boxers. The next hit takes the steel armor, the one after that is death. Details: `docs/ARMOR-STEPDOWN-plain.md`.
+- KNIGHT has it on. LEGEND and ORIGINAL have it off.
+- The options page has 9 rows. The rows start one line higher and the help lines sit one line lower.
+
+### Engineer level
+- The hit handler always wrote "boxers", whatever Arthur wore. Two small detours now write "steel" for a gold hit, give back the one spare hit, and draw the recoil in steel armor. No graphics reload is needed: the picture follows an animation frame number. `docs/ARMOR-STEPDOWN-engineer.md`.
+- With the option off the game's RAM is identical to the clean ROM every frame, also when starting in gold armor.
+
+### Deep technical
+- Hooks `$8BBA` (`fk_armhop`) and `$8C42` (`fk_armset`); option `FK_SET2` bit 2 (1 = original); LEGEND is now `03,05`. New code 2462 -> 2680 bytes. `docs/ARMOR-STEPDOWN-technical.md`.
+- Correction: `+$12` of Arthur's record is the armour tier. `+$11` is the form, and jump row 0 (called "bare" in the v0.6 notes) belongs to the old man.
+- Tests (`docs/v0.7-evidence/`): t_armor, t_menu6, t_core, t_store, t_jump pass; t_air, t_ladder, t_cont, t_wdrop2 print the same output as v0.6; t_parity_wd 0/400.
 
 ## v0.6 — jump height; single edition
 

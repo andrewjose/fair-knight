@@ -3,6 +3,13 @@
         .section .s8ba6,"ax"            | hit handler: hop table load (8 bytes)
         jsr     fk_kbtab
         nop
+        .section .s8bba,"ax"            | hit handler: hit frame "move.w #96,10(a1)" (6 bytes)
+        jsr     fk_armhop
+        .section .s8c42,"ax"            | hit handler: "move.b #1,$11(a1) / move.b #1,$12(a1)" (12 bytes)
+        jsr     fk_armset
+        nop
+        nop
+        nop
         .section .s8cbc,"ax"            | landing: mercy timer (6 bytes)
         jsr     fk_mercy
         .section .s2408,"ax"            | OPTION screen loop: "move #$2300,sr / bsr $2440" (8 bytes)
