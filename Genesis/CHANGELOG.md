@@ -2,7 +2,7 @@
 
 Source ROM: `Ghouls 'n Ghosts (USA, Europe).md`, 655,360 bytes,
 MD5 `c61ff4bcdf10813c74f36ab57e29f646`, CRC32 `4f2561d5`.
-The port is in the public repo andrewjose/fair-knight (v0.6 pushed 2026-12-23 as 1968977; v0.7 not committed yet).
+The port is in the public repo andrewjose/fair-knight (v0.6 pushed 2026-12-23 as 1968977; v0.7 pushed 2026-12-28 as 175ad70).
 
 ## v0.7 — armor step-down (BETTER ARMOR)
 
